@@ -49,7 +49,7 @@ type RecommendedTeamProps = {
 
   hiddenRecommendedIds: Set<string>;
   hideRecommendedHero: (heroId: string) => void;
-  setHiddenRecommendedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+
 
   swapIndex: number | null;
   setSwapIndex: React.Dispatch<React.SetStateAction<number | null>>;
@@ -81,8 +81,7 @@ export default function RecommendedTeam({
 
   hiddenRecommendedIds,
   hideRecommendedHero,
-  setHiddenRecommendedIds,
-
+  
   swapIndex,
   setSwapIndex,
   swapQuery,
@@ -139,16 +138,14 @@ export default function RecommendedTeam({
         </h2>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setHiddenRecommendedIds(new Set());
-            }}
-            className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-amber-300 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Réinitialiser
-          </button>
+<button
+  type="button"
+  onClick={reset}
+  className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-amber-300 transition-colors"
+>
+  <RotateCcw className="h-3.5 w-3.5" />
+  Effacer tout
+</button>
         </div>
       </div>
 

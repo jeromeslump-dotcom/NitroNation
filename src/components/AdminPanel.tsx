@@ -1,14 +1,25 @@
 import { useState } from "react";
 
-import { Shield, Users, Swords, X, ArrowLeft } from "lucide-react";
+import {
+  Shield,
+  Users,
+  Swords,
+  X,
+  ArrowLeft,
+} from "lucide-react";
 
 import ManualCombatModal from "./ManualCombatModal";
 import UserManagement from "./UserManagement";
+import EnemyTeamStats from "./EnemyTeamStats";
+
+import type { Combat } from "../storage";
 
 type AdminPanelProps = {
   currentUserId: string;
 
   onClose: () => void;
+
+  combats: Combat[];
 
   /* =========================================================
      MANUAL COMBAT
@@ -36,11 +47,17 @@ type AdminPanelProps = {
   enabledHeroIds: Set<string>;
 };
 
-type AdminView = "menu" | "users" | "manual";
+type AdminView =
+  | "menu"
+  | "users"
+  | "manual"
+  | "enemyTeams";
 
 export default function AdminPanel({
   currentUserId,
   onClose,
+
+  combats,
 
   mEnemies,
   mMine,
@@ -59,7 +76,8 @@ export default function AdminPanel({
   usage,
   enabledHeroIds,
 }: AdminPanelProps) {
-  const [activeView, setActiveView] = useState<AdminView>("menu");
+  const [activeView, setActiveView] =
+    useState<AdminView>("menu");
 
   /* =========================================================
      RETOUR AU MENU ADMIN
@@ -106,7 +124,9 @@ export default function AdminPanel({
                 </div>
 
                 <div>
-                  <h2 className="text-lg font-bold text-white">Admin Panel</h2>
+                  <h2 className="text-lg font-bold text-white">
+                    Admin Panel
+                  </h2>
 
                   <p className="text-xs text-white/40">
                     Gestion de l'application
@@ -173,6 +193,29 @@ export default function AdminPanel({
                   </div>
                 </div>
               </button>
+
+              {/* =================================================
+                  ÉQUIPES RENCONTRÉES
+                  ================================================= */}
+
+              <button
+                onClick={() => setActiveView("enemyTeams")}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 hover:text-white transition-colors text-left"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 border border-white/10">
+                  <Swords className="h-4 w-4 text-amber-400" />
+                </div>
+
+                <div className="min-w-0">
+                  <div className="text-sm text-white">
+                    Équipes rencontrées
+                  </div>
+
+                  <div className="text-[11px] text-white/30 mt-0.5">
+                    Voir les compositions ennemies qui posent le plus de problèmes
+                  </div>
+                </div>
+              </button>
             </div>
 
             {/* =================================================
@@ -202,7 +245,10 @@ export default function AdminPanel({
       <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
         <div className="min-h-full flex items-center justify-center">
           <div className="w-full max-w-4xl">
-            <UserManagement currentUserId={currentUserId} onClose={onClose} />
+            <UserManagement
+              currentUserId={currentUserId}
+              onClose={onClose}
+            />
 
             {/* RETOUR */}
 
@@ -267,6 +313,19 @@ export default function AdminPanel({
           </div>
         </div>
       </div>
+    );
+  }
+
+  /* =========================================================
+     ÉQUIPES RENCONTRÉES
+     ========================================================= */
+
+  if (activeView === "enemyTeams") {
+    return (
+      <EnemyTeamStats
+        combats={combats}
+        onBack={goBack}
+      />
     );
   }
 

@@ -253,6 +253,7 @@ export default function App() {
         <AdminPanel
           currentUserId={user.id}
           onClose={() => setShowAdminPanel(false)}
+		    combats={combats}
 
           /* MANUAL COMBAT */
 
@@ -429,7 +430,7 @@ export default function App() {
 
             hiddenRecommendedIds={hiddenRecommendedIds}
             hideRecommendedHero={hideRecommendedHero}
-            setHiddenRecommendedIds={setHiddenRecommendedIds}
+
 
             swapIndex={swapIndex}
             setSwapIndex={setSwapIndex}
