@@ -62,6 +62,8 @@ type RecommendedTeamProps = {
   winRate: WinRate;
   bestWinTeam: BestWinTeam;
 
+  isAdmin: boolean;
+
   recordCombat: (won: boolean) => void;
   recording: boolean;
 
@@ -92,6 +94,8 @@ export default function RecommendedTeam({
   winRate,
   bestWinTeam,
 
+  isAdmin,
+
   recordCombat,
   recording,
 
@@ -120,10 +124,12 @@ export default function RecommendedTeam({
                 ? winRate.rate.toString()
                 : winRate.rate.toFixed(1)}
               % de victoire
-              <span className="text-[10px] font-normal opacity-60">
-                ({winRate.count} combat
-                {winRate.count > 1 ? "s" : ""})
-              </span>
+              {isAdmin && (
+                <span className="text-[10px] font-normal opacity-60">
+                  ({winRate.count} combat
+                  {winRate.count > 1 ? "s" : ""})
+                </span>
+              )}
             </span>
           ) : (
             <span className="text-xs font-normal text-white/30">
@@ -157,10 +163,6 @@ export default function RecommendedTeam({
           return (
             <div key={hero.id} className="transition-all">
               {hidden ? (
-                /* =================================================
-                   HERO MASQUÉ
-                   ================================================= */
-
                 <div className="aspect-square rounded-2xl border border-dashed border-amber-400/30 bg-white/[0.02] flex flex-col items-center justify-center gap-2">
                   <span className="text-white/20 text-3xl">+</span>
 
@@ -181,14 +183,8 @@ export default function RecommendedTeam({
                   </button>
                 </div>
               ) : (
-                /* =================================================
-                   CARTE RECOMMANDATION
-                   ================================================= */
-
                 <>
                   <div className="aspect-square rounded-2xl border border-white/10 overflow-hidden relative bg-[#11151c]">
-                    {/* CROIX */}
-
                     <button
                       type="button"
                       onClick={(e) => {
@@ -213,20 +209,14 @@ export default function RecommendedTeam({
 
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/10" />
 
-                    {/* NOM */}
-
                     <span className="absolute bottom-2 left-2 right-2 text-xs sm:text-sm font-bold text-center drop-shadow-lg line-clamp-1">
                       {hero.name}
                     </span>
                   </div>
 
-                  {/* PSEUDO */}
-
                   <div className="mt-1.5 text-center text-[11px] sm:text-xs font-semibold text-white/75 truncate">
                     {hero.alias}
                   </div>
-
-                  {/* TYPE + CLASSE */}
 
                   <div className="mt-0.5 flex items-center justify-center gap-1">
                     <span
@@ -249,8 +239,6 @@ export default function RecommendedTeam({
                       {hero.cls}
                     </span>
                   </div>
-
-                  {/* ENNEMIS COUVERTS */}
 
                   <div className="mt-2 text-center">
                     <div className="flex flex-wrap items-center justify-center gap-1">
@@ -388,15 +376,13 @@ export default function RecommendedTeam({
       )}
 
       {/* =================================================
-    TEAM STATS COMPARISON
-    ================================================= */}
+          TEAM STATS COMPARISON
+          ================================================= */}
 
       <div className="mb-6 w-full max-w-[720px] mx-auto rounded-2xl border border-white/10 bg-white/[0.025] p-4">
         <h3 className="text-sm font-bold text-white/80 mb-4 text-center">
           Comparaison des statistiques
         </h3>
-
-        {/* EN-TÊTE */}
 
         <div className="flex justify-center">
           <div className="grid grid-cols-[90px_58px_55px_78px] sm:grid-cols-[115px_72px_58px_88px] items-center gap-x-3 px-2">
@@ -415,8 +401,6 @@ export default function RecommendedTeam({
             </span>
           </div>
         </div>
-
-        {/* STATISTIQUES */}
 
         {[
           {
@@ -516,10 +500,12 @@ export default function RecommendedTeam({
             Équipe de contre ayant le plus gagné
             <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
               {bestWinTeam.rate}% de victoire
-              <span className="text-[10px] font-normal opacity-60">
-                ({bestWinTeam.count} combat
-                {bestWinTeam.count > 1 ? "s" : ""})
-              </span>
+              {isAdmin && (
+                <span className="text-[10px] font-normal opacity-60">
+                  ({bestWinTeam.count} combat
+                  {bestWinTeam.count > 1 ? "s" : ""})
+                </span>
+              )}
             </span>
           </h3>
 

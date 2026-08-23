@@ -442,6 +442,8 @@ export default function App() {
             winRate={winRate}
             bestWinTeam={bestWinTeam}
 
+            isAdmin={isAdmin}
+
             recordCombat={recordCombat}
             recording={recording}
 

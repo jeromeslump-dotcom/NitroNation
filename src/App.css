@@ -47,8 +47,6 @@ body.lmac-role-contributor button:has(svg.lucide-book-open) {
   display: none !important;
 }
 
-
-
 /* A normal user cannot record Win/Lose. Contributors and admins can. */
 body.lmac-role-user button:has(svg.lucide-trophy),
 body.lmac-role-user button:has(svg.lucide-trophy) + button {

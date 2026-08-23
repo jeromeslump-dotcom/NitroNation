@@ -30,10 +30,7 @@ export function useAuth(onLogout?: () => void) {
      CHARGEMENT DU ROLE
      ========================================================= */
 
-  async function loadRole(
-    userId: string,
-    syncId: number,
-  ) {
+  async function loadRole(userId: string, syncId: number) {
     const { data, error } = await supabase
       .from("profiles")
       .select("role")
@@ -99,10 +96,7 @@ export function useAuth(onLogout?: () => void) {
      * Si c'est toujours le même utilisateur et que nous
      * avons déjà son rôle, on ne l'efface surtout pas.
      */
-    if (
-      previousUserId === nextUserId &&
-      roleRef.current !== null
-    ) {
+    if (previousUserId === nextUserId && roleRef.current !== null) {
       setRole(roleRef.current);
     }
 
@@ -126,18 +120,15 @@ export function useAuth(onLogout?: () => void) {
 
       if (cancelled) return;
 
-supabase.auth.onAuthStateChange(
-  (_event, session) => {
-    console.log("AUTH EVENT", _event, session);
+      supabase.auth.onAuthStateChange((_event, session) => {
+        console.log("AUTH EVENT", _event, session);
 
-    if (cancelled) return;
+        if (cancelled) return;
 
-    const nextUser = session?.user ?? null;
+        const nextUser = session?.user ?? null;
 
-    void applySession(nextUser);
-  },
-);
-
+        void applySession(nextUser);
+      });
 
       const nextUser = session?.user ?? null;
 
@@ -163,15 +154,13 @@ supabase.auth.onAuthStateChange(
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        if (cancelled) return;
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
 
-        const nextUser = session?.user ?? null;
+      const nextUser = session?.user ?? null;
 
-        void applySession(nextUser);
-      },
-    );
+      void applySession(nextUser);
+    });
 
     return () => {
       cancelled = true;
@@ -191,9 +180,7 @@ supabase.auth.onAuthStateChange(
 
   async function handleLogin() {
     if (!loginEmail.trim() || !loginPassword) {
-      setLoginError(
-        "Veuillez saisir votre email et votre mot de passe.",
-      );
+      setLoginError("Veuillez saisir votre email et votre mot de passe.");
       return;
     }
 
@@ -201,10 +188,7 @@ supabase.auth.onAuthStateChange(
     setLoginError("");
 
     try {
-      const { data, error } = await signIn(
-        loginEmail,
-        loginPassword,
-      );
+      const { data, error } = await signIn(loginEmail, loginPassword);
 
       if (error || !data.user) {
         setLoginError("Email ou mot de passe incorrect.");
@@ -222,14 +206,9 @@ supabase.auth.onAuthStateChange(
       setLoginPassword("");
       setShowLogin(false);
     } catch (error) {
-      console.error(
-        "Erreur lors de la connexion :",
-        error,
-      );
+      console.error("Erreur lors de la connexion :", error);
 
-      setLoginError(
-        "Impossible de se connecter. Veuillez réessayer.",
-      );
+      setLoginError("Impossible de se connecter. Veuillez réessayer.");
     } finally {
       setLoggingIn(false);
     }
@@ -254,10 +233,7 @@ supabase.auth.onAuthStateChange(
 
       onLogout?.();
     } catch (error) {
-      console.error(
-        "Erreur lors de la déconnexion :",
-        error,
-      );
+      console.error("Erreur lors de la déconnexion :", error);
     }
   }
 
@@ -273,9 +249,7 @@ supabase.auth.onAuthStateChange(
   /*
    * CONTRIBUTOR + ADMIN
    */
-  const isContributor =
-    role === "contributor" ||
-    role === "admin";
+  const isContributor = role === "contributor" || role === "admin";
 
   /*
    * USER + CONTRIBUTOR + ADMIN
@@ -283,9 +257,7 @@ supabase.auth.onAuthStateChange(
    * Chacun gère ses propres réglages héros.
    */
   const canManageHeroes =
-    role === "user" ||
-    role === "contributor" ||
-    role === "admin";
+    role === "user" || role === "contributor" || role === "admin";
 
   /*
    * CONTRIBUTOR + ADMIN
