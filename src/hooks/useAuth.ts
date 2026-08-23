@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { supabase, signIn, signOut } from "../storage";
 
@@ -14,25 +14,47 @@ export function useAuth(onLogout?: () => void) {
   const [showLogin, setShowLogin] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
 
+  /*
+   * Identifie la dernière synchronisation de session.
+   * Une ancienne requête ne pourra jamais écraser
+   * le résultat d'une session plus récente.
+   */
+  const syncRef = useRef(0);
+
+  /*
+   * Garde en mémoire le dernier rôle correctement chargé.
+   */
+  const roleRef = useRef<UserRole | null>(null);
+
   /* =========================================================
      CHARGEMENT DU ROLE
      ========================================================= */
 
-  async function loadRole(userId: string | null) {
-    if (!userId) {
-      setRole(null);
-      return;
-    }
-
+  async function loadRole(
+    userId: string,
+    syncId: number,
+  ) {
     const { data, error } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", userId)
       .maybeSingle();
 
+    /*
+     * Une nouvelle session est déjà arrivée.
+     * Ce résultat est donc obsolète.
+     */
+    if (syncRef.current !== syncId) {
+      return;
+    }
+
+    /*
+     * IMPORTANT :
+     * une erreur temporaire ne doit pas faire disparaître
+     * le rôle déjà connu.
+     */
     if (error) {
       console.error("Erreur chargement rôle :", error);
-      setRole(null);
       return;
     }
 
@@ -43,10 +65,51 @@ export function useAuth(onLogout?: () => void) {
       nextRole === "contributor" ||
       nextRole === "admin"
     ) {
+      roleRef.current = nextRole;
       setRole(nextRole);
-    } else {
-      setRole(null);
     }
+  }
+
+  /* =========================================================
+     SYNCHRONISATION SESSION
+     ========================================================= */
+
+  async function applySession(nextUser: any) {
+    const syncId = ++syncRef.current;
+
+    const previousUserId = user?.id ?? null;
+    const nextUserId = nextUser?.id ?? null;
+
+    /*
+     * Déconnexion réelle.
+     */
+    if (!nextUser) {
+      setUser(null);
+      roleRef.current = null;
+      setRole(null);
+      return;
+    }
+
+    /*
+     * On conserve immédiatement l'utilisateur.
+     */
+    setUser(nextUser);
+
+    /*
+     * Si c'est toujours le même utilisateur et que nous
+     * avons déjà son rôle, on ne l'efface surtout pas.
+     */
+    if (
+      previousUserId === nextUserId &&
+      roleRef.current !== null
+    ) {
+      setRole(roleRef.current);
+    }
+
+    /*
+     * Recharge le rôle correspondant à cet utilisateur.
+     */
+    await loadRole(nextUserId, syncId);
   }
 
   /* =========================================================
@@ -63,39 +126,62 @@ export function useAuth(onLogout?: () => void) {
 
       if (cancelled) return;
 
+supabase.auth.onAuthStateChange(
+  (_event, session) => {
+    console.log("AUTH EVENT", _event, session);
+
+    if (cancelled) return;
+
+    const nextUser = session?.user ?? null;
+
+    void applySession(nextUser);
+  },
+);
+
+
       const nextUser = session?.user ?? null;
+
+      /*
+       * Pour l'initialisation, on traite directement
+       * la session sans dépendre d'un ancien état React.
+       */
+      const syncId = ++syncRef.current;
+
+      if (!nextUser) {
+        setUser(null);
+        roleRef.current = null;
+        setRole(null);
+        return;
+      }
 
       setUser(nextUser);
 
-      await loadRole(nextUser?.id ?? null);
+      await loadRole(nextUser.id, syncId);
     }
 
     void initializeAuth();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (cancelled) return;
+    } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (cancelled) return;
 
-      const nextUser = session?.user ?? null;
+        const nextUser = session?.user ?? null;
 
-      setUser((previousUser: any) => {
-        const previousId = previousUser?.id ?? null;
-        const nextId = nextUser?.id ?? null;
-
-        if (previousId === nextId) {
-          return previousUser;
-        }
-
-        return nextUser;
-      });
-
-      void loadRole(nextUser?.id ?? null);
-    });
+        void applySession(nextUser);
+      },
+    );
 
     return () => {
       cancelled = true;
+
       subscription.unsubscribe();
+
+      /*
+       * Invalide toute requête encore en cours.
+       */
+      syncRef.current += 1;
     };
   }, []);
 
@@ -105,7 +191,9 @@ export function useAuth(onLogout?: () => void) {
 
   async function handleLogin() {
     if (!loginEmail.trim() || !loginPassword) {
-      setLoginError("Veuillez saisir votre email et votre mot de passe.");
+      setLoginError(
+        "Veuillez saisir votre email et votre mot de passe.",
+      );
       return;
     }
 
@@ -113,7 +201,10 @@ export function useAuth(onLogout?: () => void) {
     setLoginError("");
 
     try {
-      const { data, error } = await signIn(loginEmail, loginPassword);
+      const { data, error } = await signIn(
+        loginEmail,
+        loginPassword,
+      );
 
       if (error || !data.user) {
         setLoginError("Email ou mot de passe incorrect.");
@@ -121,17 +212,24 @@ export function useAuth(onLogout?: () => void) {
       }
 
       /*
-       * Recharge immédiatement le rôle après connexion.
+       * IMPORTANT :
+       * onAuthStateChange s'occupe du chargement de la session
+       * et du rôle.
+       *
+       * Pas de deuxième loadRole() ici.
        */
-      await loadRole(data.user.id);
-
       setLoginEmail("");
       setLoginPassword("");
       setShowLogin(false);
     } catch (error) {
-      console.error("Erreur lors de la connexion :", error);
+      console.error(
+        "Erreur lors de la connexion :",
+        error,
+      );
 
-      setLoginError("Impossible de se connecter. Veuillez réessayer.");
+      setLoginError(
+        "Impossible de se connecter. Veuillez réessayer.",
+      );
     } finally {
       setLoggingIn(false);
     }
@@ -143,14 +241,23 @@ export function useAuth(onLogout?: () => void) {
 
   async function handleLogout() {
     try {
+      /*
+       * Invalide immédiatement les requêtes précédentes.
+       */
+      syncRef.current += 1;
+
       await signOut();
 
       setUser(null);
+      roleRef.current = null;
       setRole(null);
 
       onLogout?.();
     } catch (error) {
-      console.error("Erreur lors de la déconnexion :", error);
+      console.error(
+        "Erreur lors de la déconnexion :",
+        error,
+      );
     }
   }
 
@@ -159,35 +266,31 @@ export function useAuth(onLogout?: () => void) {
      ========================================================= */
 
   /*
-   * ADMIN
-   *
-   * Accès complet à l'Admin Panel et aux fonctions
-   * réservées à l'administration.
+   * ADMIN UNIQUEMENT
    */
   const isAdmin = role === "admin";
 
   /*
-   * CONTRIBUTEUR
-   *
-   * Un admin possède également les permissions
-   * du contributeur.
+   * CONTRIBUTOR + ADMIN
    */
-  const isContributor = role === "contributor" || role === "admin";
+  const isContributor =
+    role === "contributor" ||
+    role === "admin";
 
   /*
-   * GESTION DES HÉROS
+   * USER + CONTRIBUTOR + ADMIN
    *
-   * Les rôles user / contributor / admin peuvent gérer
-   * leurs propres héros actifs.
+   * Chacun gère ses propres réglages héros.
    */
   const canManageHeroes =
-    role === "user" || role === "contributor" || role === "admin";
+    role === "user" ||
+    role === "contributor" ||
+    role === "admin";
 
   /*
-   * AJOUT DE COMBATS
+   * CONTRIBUTOR + ADMIN
    *
-   * Seuls contributor et admin peuvent alimenter
-   * l'historique commun.
+   * Permet d'ajouter un combat passé.
    */
   const canAddCombat = isContributor;
 

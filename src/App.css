@@ -47,11 +47,7 @@ body.lmac-role-contributor button:has(svg.lucide-book-open) {
   display: none !important;
 }
 
-/* Only admins can manage the hero configuration. */
-body.lmac-role-user button:has(svg.lucide-settings),
-body.lmac-role-contributor button:has(svg.lucide-settings) {
-  display: none !important;
-}
+
 
 /* A normal user cannot record Win/Lose. Contributors and admins can. */
 body.lmac-role-user button:has(svg.lucide-trophy),
