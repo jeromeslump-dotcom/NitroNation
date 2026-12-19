@@ -5,7 +5,7 @@ const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], final
 const number = (v: string, fallback: number) => Number.isFinite(Number(v)) ? Number(v) : fallback
 
 function App() {
-  const [engine, setEngine] = useState({ maxTorque: 2100, torqueStart: 4500, torqueEnd: 5500, maxPower: 1300, powerRpm: 6500 })
+  const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerRpm: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
   const [setup, setSetup] = useState<Setup>(initialSetup)
   const [feedback, setFeedback] = useState<Feedback>('unknown')
   const [arrivalGear, setArrivalGear] = useState(6)
@@ -32,13 +32,13 @@ function App() {
       <section className="panel">
         <div className="section-title"><span className="step">01</span><div><h2>Caractéristiques moteur</h2><p>Valeurs relevées dans le jeu</p></div></div>
         <div className="field-grid">
-          <label className="unit-nm">Couple maximal <span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
-          <label className="unit-kw">Puissance maximale <span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
+          <label>Régime du point bas <span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label><label>Couple à ce régime <span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label><label className="unit-nm">Couple maximal <span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
+          <label>Puissance au régime bas <span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label><label className="unit-kw">Puissance maximale <span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
           <label>Début du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
-          <label>Fin du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label>
-          <label className="wide">Régime de puissance maximale <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
+          <label>Fin du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label><label>Régime du couple après chute <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label><label>Couple après chute <span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
+          <label>Régime de puissance maximale <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label><label>Régime du point haut <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label><label>Puissance après chute <span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label><label className="wide">Coupure au changement <span>ms · valeur propre à la voiture</span><input type="number" min="200" max="600" step="1" value={engine.shiftCutMs} onChange={e => setEngine({ ...engine, shiftCutMs: number(e.target.value, 259) })}/></label>
         </div>
-        <p className="hint">La courbe moteur est estimée à partir de ces quelques points. Plus tard, nous pourrons l'affiner avec des mesures supplémentaires.</p>
+        <p className="hint">Courbes interpolées entre les points saisis. La coupure de changement est une caractéristique fixe de la voiture. Les rapports sont conservés pendant ce premier test : le calculateur analyse les passages sans inventer le poids ni le diamètre des roues.</p>
       </section>
 
       <section className="panel">
@@ -68,9 +68,9 @@ function App() {
 
       {optimized && <section className="panel results">
         <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Comparez avant d'appliquer les réglages</p></div></div>
-        <div className="result-cards"><div><small>RUPTEUR CONSEILLÉ</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>RÉGIME CIBLE À L'ARRIVÉE</small><strong>{Math.round(optimized.targetRpm).toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>RAPPORT FINAL</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
-        <div className="compare"><div className="compare-head"><span>Rapport</span><span>Actuel</span><span>Proposé</span><span>Après passage*</span></div>{optimized.gears.map((g, i) => <div className="compare-row" key={i}><b>{i + 1}</b><span>{setup.gears[i]?.toFixed(3)}</span><strong>{g.toFixed(3)}</strong><span>{i < optimized.shifts.length ? `${optimized.shifts[i].afterShiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</span></div>)}</div>
-        <p className="hint">* Régime estimé juste après le passage au régime de changement conseillé. Le modèle moteur est approximatif : vérifiez les résultats sur piste.</p>
+        <div className="result-cards"><div><small>RUPTEUR ACTUEL</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>COUPURE PAR PASSAGE</small><strong>{optimized.shiftCutMs} <i>ms</i></strong></div><div><small>RAPPORT FINAL CONSERVÉ</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
+        <div className="compare"><div className="compare-head"><span>Rapport</span><span>Ratio</span><span>Passage conseillé</span><span>Après passage</span></div>{optimized.gears.map((g, i) => <div className="compare-row" key={i}><b>{i + 1}</b><span>{g.toFixed(3)}</span><strong>{i < optimized.shifts.length ? `${optimized.shifts[i].shiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</strong><span>{i < optimized.shifts.length ? `${optimized.shifts[i].afterShiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</span></div>)}</div>
+        <p className="hint">Analyse de couple aux roues relatif : le passage est proposé lorsque le rapport suivant devient compétitif. Chaque changement ajoute une coupure de {optimized.shiftCutMs} ms. Cette version ne calcule pas encore un temps exact sur 1 mile : il manque une mesure de référence pour calibrer la vitesse et les pertes du jeu.</p>
         <div className="result-actions"><button className="secondary" onClick={() => setOptimized(null)}>Fermer</button><button className="primary" onClick={applyOptimized}>Appliquer ces réglages</button></div>
       </section>}
     </div>
