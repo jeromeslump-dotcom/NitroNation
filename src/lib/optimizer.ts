@@ -33,21 +33,27 @@ export function estimatedPower(rpm: number, engine: Engine): number {
 }
 
 export function findShiftRpm(gear: number, gears: number[], engine: Engine): number {
-  const next = gears[gear]
   const current = gears[gear - 1]
-  if (!next || !current) return engine.limiter - 100
+  const next = gears[gear]
+  if (!current || !next || next >= current) return engine.limiter - 100
+
   const ratio = next / current
   let bestRpm = engine.limiter - 100
   let bestPower = -1
   const minRpm = Math.max(engine.torqueStart, 2500)
-  for (let rpm = minRpm; rpm <= engine.limiter; rpm += 10) {
+
+  // At equal road speed, engine RPM after the shift is proportional to the
+  // ratio change. Choose the point that maximizes the weaker of the two
+  // available power values (before and after the shift).
+  for (let rpm = minRpm; rpm <= engine.limiter - 10; rpm += 10) {
     const after = rpm * ratio
-    if (after < 2500 || after > engine.limiter) continue
-    // At a given road speed, compare the available engine power before and
-    // after the shift. The weaker side is the limiting point of the change.
-    const wheelPower = Math.min(estimatedPower(rpm, engine), estimatedPower(after, engine))
-    if (wheelPower > bestPower) {
-      bestPower = wheelPower
+    if (after < 2500 || after >= rpm) continue
+    const usablePower = Math.min(
+      estimatedPower(rpm, engine),
+      estimatedPower(after, engine),
+    )
+    if (usablePower > bestPower) {
+      bestPower = usablePower
       bestRpm = rpm
     }
   }
@@ -61,45 +67,32 @@ export function optimizeSetup(setup: Setup, engine: Engine, feedback: Feedback, 
   const targetRpm = clamp(engine.powerRpm, engine.torqueEnd, optimizedLimiter - 300)
   const gearCount = setup.gears.length
 
-  // Build a smooth, geometric progression instead of repeatedly dividing
-  // ratios until they hit the 5.000 ceiling (which created flat 5.000/4.950
-  // steps in the previous version).
-  const desiredShiftRpm = Math.max(targetRpm + 100, optimizedLimiter - 100)
-  let step = clamp(targetRpm / desiredShiftRpm, 0.65, 0.93)
-  const lastIndex = gearCount - 1
-  let lastRatio = clamp(setup.gears[lastIndex] ?? 1, 0.4, 5)
+  // Keep the first and last gear as the two anchors, then distribute every
+  // intermediate ratio geometrically between them. This uses the full
+  // available range instead of squeezing all gears around the last ratio.
+  let firstRatio = clamp(setup.gears[0] ?? 3.1, 0.4, 5)
+  const lastRatio = clamp(setup.gears[gearCount - 1] ?? 1, 0.4, 5)
 
-  // Keep the last ratio as the anchor where possible. If it would force the
-  // first gear above 5.000, lower the anchor enough to make the whole box fit.
-  const largestFeasibleLast = 5 * Math.pow(step, lastIndex)
-  lastRatio = Math.min(lastRatio, largestFeasibleLast)
-  lastRatio = Math.max(0.4, lastRatio)
+  // The feedback is deliberately modest: it adjusts the launch ratio, while
+  // the complete progression is recalculated from the two endpoints.
+  if (feedback === 'spin') firstRatio *= 0.92
+  if (feedback === 'drop') firstRatio *= 0.97
 
-  const minimumStep = Math.pow(lastRatio / 5, 1 / Math.max(lastIndex, 1))
-  const maximumStep = Math.pow(lastRatio / 0.4, 1 / Math.max(lastIndex, 1))
-  step = clamp(step, minimumStep, Math.min(0.95, maximumStep))
-
+  // Repair invalid or reversed endpoints before interpolating.
+  firstRatio = clamp(firstRatio, lastRatio * 1.08, 5)
+  const step = Math.pow(lastRatio / firstRatio, 1 / Math.max(gearCount - 1, 1))
   const gears = Array.from({ length: gearCount }, (_, i) =>
-    round3(lastRatio / Math.pow(step, lastIndex - i))
+    round3(firstRatio * Math.pow(step, i))
   )
 
-  // First-gear feedback is a small test adjustment, not a measurement of grip.
-  if (feedback === 'spin' && gears.length > 1) {
-    gears[0] = round3(gears[0] * 0.92)
-  } else if (feedback === 'drop' && gears.length > 1) {
-    // Close the 1st-to-2nd gap gently; a large RPM drop can also be caused by
-    // the second ratio, so avoid a large correction to first gear alone.
-    gears[0] = round3(gears[0] * 0.97)
-    gears[1] = round3(Math.min(gears[0] - 0.05, gears[1] * 1.02))
-  }
-
-  const bounded = gears.map(g => round3(clamp(g, 0.4, 5)))
-  // Preserve a strictly descending sequence after rounding and feedback.
-  for (let i = 1; i < bounded.length; i++) {
-    if (bounded[i] >= bounded[i - 1]) {
-      bounded[i] = round3(Math.max(0.4, bounded[i - 1] - 0.05))
+  // Rounding must not create equal or ascending adjacent ratios.
+  for (let i = 1; i < gears.length; i++) {
+    if (gears[i] >= gears[i - 1]) {
+      gears[i] = round3(Math.max(0.4, gears[i - 1] - 0.001))
     }
   }
+  // Keep the final ratio at its original anchor, provided the sequence allows it.
+  gears[gears.length - 1] = round3(Math.min(lastRatio, gears[gears.length - 2] - 0.001))
 
   let finalDrive = setup.finalDrive
   if (arrivalGear === gearCount && arrivalRpm > 0) {
@@ -107,15 +100,17 @@ export function optimizeSetup(setup: Setup, engine: Engine, feedback: Feedback, 
     finalDrive = round3(clamp(finalDrive * correction, 1, 5))
   }
 
-  const shifts = bounded.slice(0, -1).map((_, i) => {
-    const shiftRpm = findShiftRpm(i + 1, bounded, { ...engine, limiter: optimizedLimiter })
+  const shiftEngine = { ...engine, limiter: optimizedLimiter }
+  const shifts = gears.slice(0, -1).map((_, i) => {
+    const shiftRpm = findShiftRpm(i + 1, gears, shiftEngine)
     return {
       gear: i + 1,
       shiftRpm,
-      afterShiftRpm: estimatePostShiftRpm(shiftRpm, bounded[i], bounded[i + 1]),
+      afterShiftRpm: estimatePostShiftRpm(shiftRpm, gears[i], gears[i + 1]),
     }
   })
-  return { gears: bounded, finalDrive, limiter: optimizedLimiter, shifts, targetRpm }
+
+  return { gears, finalDrive, limiter: optimizedLimiter, shifts, targetRpm }
 }
 
 export function estimatePostShiftRpm(rpm: number, from: number, to: number) {
