@@ -1,492 +1,81 @@
-import AppHeader from "./components/AppHeader";
-import LoginModal from "./components/LoginModal";
-import EnemySlots from "./components/EnemySlots";
-import HeroRoster from "./components/HeroRoster";
-import HeroManager from "./components/HeroManager";
-import HeroFilters from "./components/HeroFilters";
-import CombatHistory from "./components/CombatHistory";
-import RecommendedTeam from "./components/RecommendedTeam";
-import ManualCombatModal from "./components/ManualCombatModal";
-import AdminPanel from "./components/AdminPanel";
-
-import { useAuth } from "./hooks/useAuth";
-import { useAppUI } from "./hooks/useAppUI";
-import { useManualCombat } from "./hooks/useManualCombat";
-import { useHeroSelection } from "./hooks/useHeroSelection";
-import { useCombatHistory } from "./hooks/useCombatHistory";
-import { useHeroManagement } from "./hooks/useHeroManagement";
-import { useHeroPreferences } from "./hooks/useHeroPreferences";
-import { useCombatAnalytics } from "./hooks/useCombatAnalytics";
-
-import "./App.css";
-
-const MAX_PICKS = 5;
-const APP_VERSION = "2.1.0";
-
-export default function App() {
-  /* =======================================================
-     HERO SELECTION
-     ======================================================= */
-
-  const {
-    picks,
-    setPicks,
-    editedTeam,
-    setEditedTeam,
-
-    swapIndex,
-    setSwapIndex,
-    swapQuery,
-    setSwapQuery,
-
-    dragIndex,
-    setDragIndex,
-    dragOverIndex,
-    setDragOverIndex,
-
-    toggle,
-    reorderPicks,
-    reorderManual,
-    resetSelection,
-  } = useHeroSelection();
-
-  /* =======================================================
-     APP UI
-     ======================================================= */
-
-  const {
-    query,
-    setQuery,
-    activeClass,
-    setActiveClass,
-    sortBy,
-    setSortBy,
-
-    showResult,
-    setShowResult,
-
-    showHistory,
-    setShowHistory,
-
-    showManual,
-    setShowManual,
-
-    showHeroManager,
-    setShowHeroManager,
-
-    showAdminPanel,
-    setShowAdminPanel,
-
-    hiddenRecommendedIds,
-    setHiddenRecommendedIds,
-    hideRecommendedHero,
-
-    reset,
-  } = useAppUI(resetSelection);
-
-  /* =======================================================
-     AUTH
-     ======================================================= */
-
-  const {
-    user,
-    role,
-    isAdmin,
-    isContributor,
-    canManageHeroes,
-    canAddCombat,
-
-    loginEmail,
-    setLoginEmail,
-
-    loginPassword,
-    setLoginPassword,
-
-    loginError,
-    setLoginError,
-
-    showLogin,
-    setShowLogin,
-
-    loggingIn,
-
-    handleLogin,
-    handleLogout,
-  } = useAuth(() => {
-    setCombats([]);
-    setShowAdminPanel(false);
-    setShowHeroManager(false);
-    setShowHistory(false);
-    setShowManual(false);
-  });
-
-  /* =======================================================
-     COMBAT HISTORY
-     ======================================================= */
-
-  const {
-    combats,
-    setCombats,
-    loadingHistory,
-    recording,
-    recordCombat,
-    deleteCombat,
-  } = useCombatHistory({
-    user,
-    picks,
-    editedTeam,
-  });
-
-  /* =======================================================
-     HERO PREFERENCES
-     ======================================================= */
-
-  const {
-    enabledHeroIds,
-    setEnabledHeroIds,
-    heroPreferencesLoaded,
-    toggleHeroEnabled,
-    enableAllHeroes,
-  } = useHeroPreferences(user);
-
-  /* =======================================================
-     MANUAL COMBAT
-     ======================================================= */
-
-  const {
-    mEnemies,
-    setMEnemies,
-    mMine,
-    setMMine,
-    mWon,
-    setMWon,
-    savingManual,
-    toggleManual,
-    saveManual,
-    mReady,
-  } = useManualCombat({
-    user,
-    enabledHeroIds,
-
-    onCombatSaved: (combat) => {
-      setCombats((prev) => [combat, ...prev]);
-    },
-  });
-
-  /* =======================================================
-     HERO MANAGEMENT
-     ======================================================= */
-
-  const { disableAllHeroes } = useHeroManagement({
-    enabledHeroIds,
-    setEnabledHeroIds,
-    setPicks,
-    setEditedTeam,
-    setMEnemies,
-    setMMine,
-    setShowResult,
-  });
-
-  /* =======================================================
-     COMBAT ANALYTICS
-     ======================================================= */
-
-  const {
-    pickSet,
-    full,
-    usage,
-    filtered,
-    team,
-    editedHeroes,
-    report,
-    totalCoverage,
-    bestWinTeam,
-    winRate,
-    enemyStats,
-    teamStats,
-    statComparisons,
-  } = useCombatAnalytics({
-    combats,
-    picks,
-    editedTeam,
-    enabledHeroIds,
-    activeClass,
-    query,
-    sortBy,
-    showResult,
-  });
-
-  /* =======================================================
-     OTHER
-     ======================================================= */
-
-  const winCount = combats.filter((c) => c.won).length;
-
-  /* =======================================================
-     RENDER
-     ======================================================= */
-
-  return (
-    <div className="lmac-app relative overflow-hidden">
-      {/* =================================================
-          HERO MANAGER
-          RESTE À L'ACCUEIL
-          ================================================= */}
-
-      {showHeroManager && canManageHeroes && (
-        <HeroManager
-          enabledIds={enabledHeroIds}
-          usage={usage}
-          onToggleHero={toggleHeroEnabled}
-          onEnableAll={enableAllHeroes}
-          onDisableAll={disableAllHeroes}
-          onClose={() => setShowHeroManager(false)}
-        />
-      )}
-
-      {/* =================================================
-          ADMIN PANEL
-          GÈRE LUI-MÊME SES SOUS-FENÊTRES
-          ================================================= */}
-
-      {showAdminPanel && isAdmin && user && (
-        <AdminPanel
-          currentUserId={user.id}
-          onClose={() => setShowAdminPanel(false)}
-		    combats={combats}
-
-          /* MANUAL COMBAT */
-
-          mEnemies={mEnemies}
-          mMine={mMine}
-          mWon={mWon}
-
-          savingManual={savingManual}
-
-          setShowManual={setShowManual}
-
-          saveManual={saveManual}
-
-          mReady={mReady}
-
-          setMEnemies={setMEnemies}
-
-          setMMine={setMMine}
-
-          setMWon={setMWon}
-
-          usage={usage}
-          enabledHeroIds={enabledHeroIds}
-        />
-      )}
-
-      {/* =================================================
-          LOGIN
-          ================================================= */}
-
-      {showLogin && (
-        <LoginModal
-          loginEmail={loginEmail}
-          setLoginEmail={setLoginEmail}
-          loginPassword={loginPassword}
-          setLoginPassword={setLoginPassword}
-          loginError={loginError}
-          loggingIn={loggingIn}
-          handleLogin={handleLogin}
-          onClose={() => {
-            setShowLogin(false);
-            setLoginError("");
-          }}
-        />
-      )}
-
-      {/* =================================================
-          BACKGROUND
-          ================================================= */}
-
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.045),transparent_38%)]" />
-
-      <div className="relative w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        {/* =================================================
-            HEADER
-            ================================================= */}
-
-        <AppHeader
-          appVersion={APP_VERSION}
-          user={user}
-
-          role={role}
-          isAdmin={isAdmin}
-          isContributor={isContributor}
-          canManageHeroes={canManageHeroes}
-          canAddCombat={canAddCombat}
-
-          combats={combats}
-          winCount={winCount}
-          enabledHeroIds={enabledHeroIds}
-
-          loginError={loginError}
-          setLoginError={setLoginError}
-
-          setShowLogin={setShowLogin}
-          setShowHeroManager={setShowHeroManager}
-          setShowHistory={setShowHistory}
-          setShowAdminPanel={setShowAdminPanel}
-
-          handleLogout={handleLogout}
-        />
-
-        {/* =================================================
-            HISTORY
-            ================================================= */}
-
-        {user && (
-          <CombatHistory
-            combats={combats}
-            loadingHistory={loadingHistory}
-            showHistory={showHistory}
-            setShowHistory={setShowHistory}
-            deleteCombat={deleteCombat}
-          />
-        )}
-
-        {/* =================================================
-            MANUAL COMBAT
-            =================================================
-            L'accès principal est maintenant Admin Panel.
-            Ce bloc reste volontairement présent pour ne
-            pas casser le fonctionnement existant.
-            ================================================= */}
-
-        {showManual && canAddCombat && (
-          <ManualCombatModal
-            mEnemies={mEnemies}
-            mMine={mMine}
-            mWon={mWon}
-            savingManual={savingManual}
-            setShowManual={setShowManual}
-            saveManual={saveManual}
-            mReady={mReady}
-            setMEnemies={setMEnemies}
-            setMMine={setMMine}
-            setMWon={setMWon}
-            usage={usage}
-            enabledHeroIds={enabledHeroIds}
-          />
-        )}
-
-        {/* =================================================
-            ENEMY SLOTS
-            ================================================= */}
-
-        <EnemySlots
-          picks={picks}
-          maxPicks={MAX_PICKS}
-          dragIndex={dragIndex}
-          dragOverIndex={dragOverIndex}
-          setDragIndex={setDragIndex}
-          setDragOverIndex={setDragOverIndex}
-          reorderPicks={reorderPicks}
-          toggle={toggle}
-          enabledHeroIds={enabledHeroIds}
-          reset={reset}
-        />
-
-        {/* =================================================
-            FIND TEAM
-            ================================================= */}
-
-        {full && !showResult && (
-          <div className="flex justify-center mb-8">
-            <button
-              onClick={() => {
-                setEditedTeam(team.map((h) => h.id));
-
-                setHiddenRecommendedIds(new Set());
-
-                setShowResult(true);
-              }}
-              className="px-8 py-3 rounded-xl bg-amber-400 text-black font-bold shadow-lg shadow-amber-500/20 hover:scale-105 transition-transform"
-            >
-              Trouver la meilleure contre
-            </button>
-          </div>
-        )}
-
-        {/* =================================================
-            RECOMMENDED TEAM
-            ================================================= */}
-
-        {showResult && editedHeroes.length > 0 && (
-          <RecommendedTeam
-            report={report}
-            editedHeroes={editedHeroes}
-            editedTeam={editedTeam}
-            setEditedTeam={setEditedTeam}
-
-            enemyStats={enemyStats}
-            teamStats={teamStats}
-            statComparisons={statComparisons}
-
-            hiddenRecommendedIds={hiddenRecommendedIds}
-            hideRecommendedHero={hideRecommendedHero}
-
-
-            swapIndex={swapIndex}
-            setSwapIndex={setSwapIndex}
-            swapQuery={swapQuery}
-            setSwapQuery={setSwapQuery}
-
-            usage={usage}
-            enabledHeroIds={enabledHeroIds}
-
-            winRate={winRate}
-            bestWinTeam={bestWinTeam}
-
-            isAdmin={isAdmin}
-
-            recordCombat={recordCombat}
-            recording={recording}
-
-            reset={reset}
-          />
-        )}
-
-        {/* =================================================
-            FILTERS
-            ================================================= */}
-
-        <HeroFilters
-          query={query}
-          setQuery={setQuery}
-          sortBy={sortBy}
-          setSortBy={setSortBy}
-          activeClass={activeClass}
-          setActiveClass={setActiveClass}
-        />
-
-        {/* =================================================
-            HERO ROSTER
-            ================================================= */}
-
-        <HeroRoster
-          filtered={filtered}
-          pickSet={pickSet}
-          picks={picks}
-          full={full}
-          enabledHeroIds={enabledHeroIds}
-          toggle={toggle}
-        />
-
-        {/* =================================================
-            FOOTER
-            ================================================= */}
-
-        <footer className="mt-12 text-center text-xs text-white/30">
-          Données des héros : Lords Mobile Wiki (Fandom). Les recommandations
-          apprennent de tes combats enregistrés.
-        </footer>
-      </div>
+import { useMemo, useState } from 'react'
+import { estimatePostShiftRpm, optimizeSetup, type Feedback, type Setup } from './lib/optimizer'
+
+const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], finalDrive: 3.20, limiter: 7600 }
+const number = (v: string, fallback: number) => Number.isFinite(Number(v)) ? Number(v) : fallback
+
+function App() {
+  const [engine, setEngine] = useState({ maxTorque: 2100, torqueStart: 4500, torqueEnd: 5500, maxPower: 1300, powerRpm: 6500 })
+  const [setup, setSetup] = useState<Setup>(initialSetup)
+  const [feedback, setFeedback] = useState<Feedback>('unknown')
+  const [arrivalGear, setArrivalGear] = useState(6)
+  const [arrivalRpm, setArrivalRpm] = useState(6200)
+  const [optimized, setOptimized] = useState<ReturnType<typeof optimizeSetup> | null>(null)
+  const fullEngine = { ...engine, limiter: setup.limiter }
+  const ratioRows = useMemo(() => setup.gears.map((ratio, i) => ({
+    gear: i + 1, ratio, nextRpm: i < setup.gears.length - 1 ? estimatePostShiftRpm(setup.limiter - 100, ratio, setup.gears[i + 1]) : null,
+  })), [setup])
+  const updateGearCount = (count: number) => setSetup(s => ({ ...s, gears: count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count) }))
+  const updateGear = (index: number, value: number) => setSetup(s => ({ ...s, gears: s.gears.map((g, i) => i === index ? value : g) }))
+  const runOptimization = () => setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, arrivalRpm))
+  const applyOptimized = () => {
+    if (!optimized) return
+    setSetup({ gears: optimized.gears, finalDrive: optimized.finalDrive, limiter: optimized.limiter })
+    setOptimized(null)
+  }
+
+  return <main className="shell">
+    <header className="topbar"><div className="brand"><span className="brand-mark">N</span><div><strong>NITRONATION</strong><small>GEARBOX LAB · 1 MILE</small></div></div><span className="badge">CALCULATEUR BÊTA</span></header>
+    <section className="hero"><div className="eyebrow">RÉGLAGE DE TRANSMISSION</div><h1>Trouvez le bon <em>étagement.</em></h1><p>Renseignez votre moteur et votre boîte actuelle. Le calculateur propose une base à tester sur la piste.</p></section>
+
+    <div className="layout">
+      <section className="panel">
+        <div className="section-title"><span className="step">01</span><div><h2>Caractéristiques moteur</h2><p>Valeurs relevées dans le jeu</p></div></div>
+        <div className="field-grid">
+          <label>Couple maximal <span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
+          <label>Puissance maximale <span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
+          <label>Début du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
+          <label>Fin du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label>
+          <label className="wide">Régime de puissance maximale <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
+        </div>
+        <p className="hint">La courbe moteur est estimée à partir de ces quelques points. Plus tard, nous pourrons l'affiner avec des mesures supplémentaires.</p>
+      </section>
+
+      <section className="panel">
+        <div className="section-title"><span className="step">02</span><div><h2>Transmission actuelle</h2><p>Modifiez chaque rapport indépendamment</p></div></div>
+        <div className="field-grid compact">
+          <label>Nombre de rapports<select value={setup.gears.length} onChange={e => updateGearCount(Number(e.target.value))}>{[4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></label>
+          <label>Rapport final <span>RF</span><input type="number" min="1" max="5" step="0.001" value={setup.finalDrive} onChange={e => setSetup({ ...setup, finalDrive: number(e.target.value, 1) })}/></label>
+          <label className="wide">Rupteur actuel <span>tr/min</span><input type="number" min="6800" max="8160" step="10" value={setup.limiter} onChange={e => setSetup({ ...setup, limiter: number(e.target.value, 6800) })}/></label>
+        </div>
+        <div className="gear-list">{setup.gears.map((g, i) => <label className="gear-row" key={i}><span className="gear-number">{i + 1}</span><span className="gear-label">Rapport {i + 1}</span><input aria-label={`Rapport ${i + 1}`} type="number" min="0.4" max="5" step="0.001" value={g} onChange={e => updateGear(i, number(e.target.value, 0.4))}/><small>{i === 0 ? 'DÉPART' : i === setup.gears.length - 1 ? 'FINAL' : 'RAPPORT'}</small></label>)}</div>
+      </section>
+
+      <section className="panel">
+        <div className="section-title"><span className="step">03</span><div><h2>Retour de course</h2><p>Deux informations faciles à relever à l'arrivée</p></div></div>
+        <div className="field-grid compact">
+          <label>Dernier rapport engagé<select value={arrivalGear} onChange={e => setArrivalGear(Number(e.target.value))}>{setup.gears.map((_, i) => <option key={i} value={i + 1}>{i + 1}{i === setup.gears.length - 1 ? ' — dernier' : ''}</option>)}</select></label>
+          <label>Régime à l'arrivée <span>tr/min</span><input type="number" min="0" max="8160" step="10" value={arrivalRpm} onChange={e => setArrivalRpm(number(e.target.value, 0))}/></label>
+        </div>
+        <div className="feedback"><h3>Comportement en première</h3><p>Comment se passe le départ ?</p><div className="choices">
+          <button className={feedback === 'spin' ? 'selected' : ''} onClick={() => setFeedback('spin')}><b>↗</b> Patine</button>
+          <button className={feedback === 'good' ? 'selected' : ''} onClick={() => setFeedback('good')}><b>✓</b> Bien</button>
+          <button className={feedback === 'drop' ? 'selected' : ''} onClick={() => setFeedback('drop')}><b>↘</b> Grosse chute de régime</button>
+        </div></div>
+      </section>
+
+      <section className="action-panel"><div><strong>Prêt à comparer ?</strong><p>L'optimisation est une proposition de départ à valider en jeu.</p></div><button className="primary" onClick={runOptimization}>Optimiser la transmission <span>→</span></button></section>
+
+      {optimized && <section className="panel results">
+        <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Comparez avant d'appliquer les réglages</p></div></div>
+        <div className="result-cards"><div><small>RUPTEUR CONSEILLÉ</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>RÉGIME CIBLE À L'ARRIVÉE</small><strong>{Math.round(optimized.targetRpm).toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>RAPPORT FINAL</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
+        <div className="compare"><div className="compare-head"><span>Rapport</span><span>Actuel</span><span>Proposé</span><span>Après passage*</span></div>{optimized.gears.map((g, i) => <div className="compare-row" key={i}><b>{i + 1}</b><span>{setup.gears[i]?.toFixed(3)}</span><strong>{g.toFixed(3)}</strong><span>{i < optimized.shifts.length ? `${optimized.shifts[i].afterShiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</span></div>)}</div>
+        <p className="hint">* Régime estimé juste après le passage au régime de changement conseillé. Le modèle moteur est approximatif : vérifiez les résultats sur piste.</p>
+        <div className="result-actions"><button className="secondary" onClick={() => setOptimized(null)}>Fermer</button><button className="primary" onClick={applyOptimized}>Appliquer ces réglages</button></div>
+      </section>}
     </div>
-  );
+    <footer><span>NITRONATION GEARBOX LAB</span><span>Calculs locaux · Aucune donnée envoyée</span></footer>
+  </main>
 }
+
+export default App

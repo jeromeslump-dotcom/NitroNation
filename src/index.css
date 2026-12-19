@@ -1,35 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-:root {
-  font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    sans-serif;
-}
-
-body {
-  margin: 0;
-  background: #0a0a14;
-}
-
-* {
-  -webkit-tap-highlight-color: transparent;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap');
+:root{font-family:'DM Sans',sans-serif;color:#eef1f7;background:#0d1119;font-synthesis:none;text-rendering:optimizeLegibility;font-smooth:always;font-weight:400}
+*{box-sizing:border-box}body{margin:0;min-width:320px;background:radial-gradient(ellipse at 75% -10%,#243144 0,transparent 42%),#0d1119}button,input,select{font:inherit}.shell{max-width:1120px;margin:auto;padding:0 28px}.topbar{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #29313e}.brand{display:flex;align-items:center;gap:12px}.brand-mark{display:grid;place-items:center;width:39px;height:39px;background:#d7ff45;color:#111820;font:900 27px 'Barlow Condensed';transform:skew(-7deg)}.brand strong,.brand small{display:block;letter-spacing:1.6px}.brand strong{font:800 17px 'Barlow Condensed';letter-spacing:2px}.brand small{font-size:9px;color:#8f9aaa;margin-top:3px}.badge{font-size:10px;font-weight:700;letter-spacing:1.2px;color:#d7ff45;border:1px solid #596b2d;padding:7px 10px;border-radius:4px}.hero{padding:54px 0 34px}.eyebrow{font-size:10px;letter-spacing:2.5px;font-weight:700;color:#d7ff45}.hero h1{font:800 clamp(38px,6vw,62px)/1 'Barlow Condensed';letter-spacing:-.5px;margin:12px 0}.hero h1 em{font-style:normal;color:#d7ff45}.hero p{color:#9ba6b5;max-width:560px;line-height:1.7;margin:0;font-size:14px}.layout{display:grid;grid-template-columns:1fr 1fr;gap:17px}.panel{background:#171e29;border:1px solid #2a3442;border-radius:9px;padding:23px;min-width:0}.section-title{display:flex;gap:13px;align-items:center;margin-bottom:23px}.step{font:800 21px 'Barlow Condensed';color:#d7ff45;border-right:1px solid #3b4654;padding-right:13px}.section-title h2{font:700 21px 'Barlow Condensed';margin:0;letter-spacing:.3px}.section-title p{margin:3px 0 0;color:#8490a0;font-size:11px}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field-grid label{display:flex;flex-direction:column;gap:7px;color:#c6ced8;font-size:11px;font-weight:600}.field-grid label span{display:inline;color:#7e8b9b;font-weight:400}.field-grid input,.field-grid select,.gear-row input{width:100%;background:#0f151e;border:1px solid #344050;border-radius:5px;color:#f4f6fa;padding:10px 11px;outline:none;font-size:14px}.field-grid input:focus,.field-grid select:focus,.gear-row input:focus{border-color:#d7ff45}.wide{grid-column:1/-1}.hint{font-size:10px;line-height:1.6;color:#788596;margin:15px 0 0}.compact{margin-bottom:17px}.gear-list{display:grid;gap:7px}.gear-row{display:grid;grid-template-columns:27px 1fr 105px 58px;align-items:center;gap:10px}.gear-number{display:grid;place-items:center;width:25px;height:25px;border-radius:4px;background:#293342;color:#d7ff45;font:700 14px 'Barlow Condensed'}.gear-label{font-size:11px;color:#c4ccd7}.gear-row input{padding:7px 9px;font-size:12px}.gear-row small{text-align:right;font-size:8px;letter-spacing:1px;color:#7f8c9c}.feedback{border-top:1px solid #2c3542;padding-top:15px;margin-top:16px}.feedback h3{font-size:12px;margin:0 0 4px}.feedback p{font-size:10px;color:#8995a5;margin:0 0 12px}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.choices button{border:1px solid #364252;border-radius:5px;background:#111822;color:#aab4c1;padding:10px 5px;font-size:10px;cursor:pointer}.choices button b{display:block;font-size:15px;margin-bottom:4px}.choices button.selected{border-color:#d7ff45;color:#d7ff45;background:#252e1c}.action-panel{grid-column:1/-1;background:#202b38;border:1px solid #394858;border-radius:9px;padding:20px 23px;display:flex;align-items:center;justify-content:space-between;gap:20px}.action-panel strong{font:700 20px 'Barlow Condensed'}.action-panel p{font-size:10px;color:#98a4b3;margin:4px 0 0}.primary,.secondary{border:0;border-radius:5px;padding:12px 17px;font-size:11px;font-weight:700;cursor:pointer}.primary{background:#d7ff45;color:#111820}.primary span{font-size:17px;margin-left:12px}.secondary{background:#303b49;color:#e5eaf0}.results{grid-column:1/-1}.result-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:20px}.result-cards div{background:#101720;border:1px solid #2c3948;padding:13px;border-radius:5px}.result-cards small{display:block;color:#8794a4;font-size:8px;letter-spacing:1px;margin-bottom:8px}.result-cards strong{font:700 22px 'Barlow Condensed';color:#d7ff45}.result-cards i{font:400 10px 'DM Sans';color:#9ba7b6}.compare{border:1px solid #303b49;border-radius:5px;overflow:hidden}.compare-head,.compare-row{display:grid;grid-template-columns:.7fr 1fr 1fr 1.4fr;gap:10px;align-items:center;padding:10px 13px}.compare-head{background:#222d3a;color:#9aa7b6;font-size:9px}.compare-row{border-top:1px solid #27313e;font-size:12px}.compare-row b{color:#d7ff45}.compare-row strong{color:#d7ff45}.compare-row span:last-child{font-size:10px;color:#a5b0bd}.result-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}footer{display:flex;justify-content:space-between;padding:27px 0 35px;color:#687586;font-size:9px;letter-spacing:.5px}footer span:first-child{letter-spacing:1.5px;color:#9ba6b4}
+@media(max-width:760px){.shell{padding:0 16px}.layout{grid-template-columns:1fr}.action-panel,.results{grid-column:auto}.hero{padding:38px 0 28px}.panel{padding:18px}.action-panel{align-items:flex-start;flex-direction:column}.action-panel .primary{width:100%}.result-cards{grid-template-columns:1fr}.gear-row{grid-template-columns:27px 1fr 90px 48px}.compare-head,.compare-row{grid-template-columns:.5fr .8fr .8fr 1.2fr;padding:9px 7px;gap:5px;font-size:10px}footer{gap:10px;flex-direction:column}}
