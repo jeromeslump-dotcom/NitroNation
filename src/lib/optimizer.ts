@@ -60,7 +60,7 @@ export function findShiftRpm(gear: number, gears: number[], engine: Engine): num
   return Math.round(bestRpm / 10) * 10
 }
 
-export function optimizeSetup(setup: Setup, engine: Engine, feedback: Feedback, arrivalGear: number, arrivalRpm: number) {
+export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback, _arrivalGear: number, _arrivalRpm: number) {
   // This first simulation-oriented test deliberately preserves the player's
   // ratios. We need measured run times to calibrate the full-mile model;
   // inventing mass, tyre radius or drag would create false precision.
