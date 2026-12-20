@@ -76,13 +76,22 @@ function App() {
               </svg>
               <div className="curve-legend power-legend"><span><b>1</b> Point bas</span><span><b>2</b> Puissance maximale</span><span><b>4</b> Point haut</span></div>
             </div>
-            <div className="field-grid">
-              <label className="unit-kw"><span className="field-name"><b>1</b> Puissance au point bas</span><span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
-              <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
-              <label className="unit-kw"><span className="field-name"><b>2</b> Puissance maximale</span><span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
-              <label><span className="field-name"><b>2</b> Régime de puissance maximale</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
-              <label className="unit-kw"><span className="field-name"><b>4</b> Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
-              <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
+            <div className="field-grid power-point-rows">
+              <div className="power-point-row">
+                <span className="power-point-label"><b>1</b> Point bas</span>
+                <label className="unit-kw"><span>Puissance</span><span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
+                <label><span>Régime</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
+              </div>
+              <div className="power-point-row">
+                <span className="power-point-label"><b>2</b> Puissance maximale</span>
+                <label className="unit-kw"><span>Puissance</span><span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
+                <label><span>Régime</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
+              </div>
+              <div className="power-point-row">
+                <span className="power-point-label"><b>4</b> Point haut</span>
+                <label className="unit-kw"><span>Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
+                <label><span>Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
+              </div>
             </div>
           </div>
           <div className="engine-group shift-group">
