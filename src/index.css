@@ -36,3 +36,23 @@
 .engine-group .field-grid label.unit-kw span{color:#72df75!important}
 .engine-group .field-grid label.unit-kw input{color:#8bea8e;border-color:#356b3b}
 .engine-group .field-grid label.unit-kw input:focus{border-color:#72df75}
+
+
+/* Numbered curve-reading guide inside engine characteristics. */
+.curve-guide{background:#0d141d;border:1px solid #4e3b2b;border-radius:6px;padding:12px;margin-bottom:16px}
+.curve-guide-heading{font-size:9px;font-weight:700;letter-spacing:1.2px;color:#ffb45f;margin:0 0 4px}
+.curve-guide svg{display:block;width:100%;height:auto;max-height:190px;overflow:visible}
+.curve-axis{fill:none;stroke:#596575;stroke-width:1.2}
+.torque-curve{fill:none;stroke:#ff9b35;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.curve-plateau{fill:none;stroke:#ffd09a;stroke-width:2;stroke-dasharray:4 4}
+.curve-point{fill:#ff9b35;stroke:#fff0df;stroke-width:1.5}
+.curve-number circle{fill:#ff9b35;stroke:#171e29;stroke-width:2}
+.curve-number text{fill:#15191f;font:800 12px 'DM Sans';text-anchor:middle}
+.curve-axis-label{fill:#8490a0;font:10px 'DM Sans'}
+.curve-legend{display:flex;flex-wrap:wrap;gap:8px 15px;margin-top:3px}
+.curve-legend span{font-size:9px;color:#b5bfca;white-space:nowrap}
+.curve-legend b,.field-name b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#ff9b35;color:#17120c;font-size:10px;font-weight:800;margin-right:5px;vertical-align:middle}
+.field-name{display:flex;align-items:center;gap:4px}
+.field-name b{flex:none}
+.power-group .field-name b{background:#72df75;color:#102012}
+@media(max-width:480px){.curve-legend{gap:7px 10px}.curve-legend span{font-size:8px}.curve-guide{padding:9px}}
