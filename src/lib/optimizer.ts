@@ -33,22 +33,22 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1)
 export function estimatedTorque(rpm: number, engine: Engine): number {
   if (rpm <= engine.torqueLowRpm) return engine.torqueLow
   if (rpm < engine.torqueStart) return lerp(engine.torqueLow, engine.maxTorque, (rpm - engine.torqueLowRpm) / (engine.torqueStart - engine.torqueLowRpm))
-  if (rpm <= engine.torqueEnd) return engine.maxTorque
+  if (rpm <= engine.torqueEnd || engine.torqueHighRpm <= engine.torqueEnd) return engine.maxTorque
   return lerp(engine.maxTorque, engine.torqueHigh, (rpm - engine.torqueEnd) / (engine.torqueHighRpm - engine.torqueEnd))
 }
 
 export function estimatedPower(rpm: number, engine: Engine): number {
   if (rpm <= engine.torqueLowRpm) return engine.powerLow
   if (rpm < engine.powerStart) return lerp(engine.powerLow, engine.maxPower, (rpm - engine.torqueLowRpm) / (engine.powerStart - engine.torqueLowRpm))
-  if (rpm <= engine.powerEnd) return engine.maxPower
+  if (rpm <= engine.powerEnd || engine.powerHighRpm <= engine.powerEnd) return engine.maxPower
   return lerp(engine.maxPower, engine.powerHigh, (rpm - engine.powerEnd) / (engine.powerHighRpm - engine.powerEnd))
 }
 
 function validate(setup: Setup, engine: Engine) {
   if (setup.gears.length < 2 || setup.gears.some(r => !Number.isFinite(r) || r < 0.4 || r > 5)) throw new Error('Les rapports doivent être compris entre 0,400 et 5,000.')
   for (let i = 1; i < setup.gears.length; i++) if (setup.gears[i] >= setup.gears[i - 1]) throw new Error(`Rapports incohérents : la ${i + 1}e doit être inférieure à la ${i}e.`)
-  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd < engine.torqueHighRpm)) throw new Error('La courbe de couple est incohérente : vérifiez les régimes des points 1, 3 et 4.')
-  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd < engine.powerHighRpm)) throw new Error('La courbe de puissance est incohérente : vérifiez les régimes des points 1, 3 et 4.')
+  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd <= engine.torqueHighRpm)) throw new Error('La courbe de couple est incohérente : vérifiez les régimes des points 1, 3 et 4.')
+  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd <= engine.powerHighRpm)) throw new Error('La courbe de puissance est incohérente : vérifiez les régimes des points 1, 3 et 4.')
   if (engine.shiftCutMs < 0 || !Number.isFinite(engine.shiftCutMs)) throw new Error('La durée de coupure doit être un nombre positif.')
 }
 
