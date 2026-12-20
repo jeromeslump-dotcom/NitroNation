@@ -39,12 +39,12 @@ export function estimatedPower(rpm: number, engine: Engine): number {
 // Compare wheel-torque proxies at equal road speed. The next gear becomes
 // preferable when its engine torque multiplied by its ratio exceeds the
 // current gear's value. Power is retained as a secondary sanity check.
-export function findShiftRpm(gear: number, gears: number[], engine: Engine): number {
+export function findShiftRpm(gear: number, gears: number[], engine: Engine): number | null {
   const current = gears[gear - 1]
   const next = gears[gear]
-  if (!current || !next || next >= current) return engine.limiter - 100
+  if (!Number.isFinite(current) || !Number.isFinite(next) || current <= 0 || next <= 0 || next >= current) return null
   const ratio = next / current
-  let bestRpm = engine.limiter - 100
+  let bestRpm: number | null = null
   let bestGap = Number.POSITIVE_INFINITY
   for (let rpm = Math.max(engine.torqueLowRpm, 2500); rpm <= engine.limiter - 10; rpm += 10) {
     const after = rpm * ratio
@@ -59,7 +59,7 @@ export function findShiftRpm(gear: number, gears: number[], engine: Engine): num
       bestRpm = rpm
     }
   }
-  return Math.round(bestRpm / 10) * 10
+  return bestRpm === null ? null : Math.round(bestRpm / 10) * 10
 }
 
 export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback, _arrivalGear: number, _arrivalRpm: number) {
@@ -67,17 +67,40 @@ export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback,
   // ratios. We need measured run times to calibrate the full-mile model;
   // inventing mass, tyre radius or drag would create false precision.
   const limiter = clamp(setup.limiter, 6800, 8160)
-  const targetRpm = engine.powerStart
   const gears = [...setup.gears]
+
+  if (gears.length < 2 || gears.some(ratio => !Number.isFinite(ratio) || ratio <= 0)) {
+    throw new Error('Les rapports doivent être des nombres positifs valides.')
+  }
+  for (let i = 1; i < gears.length; i++) {
+    if (gears[i] >= gears[i - 1]) {
+      throw new Error(`Rapports incohérents : la ${i + 1}e (${gears[i].toFixed(3)}) doit être inférieure à la ${i}e (${gears[i - 1].toFixed(3)}).`)
+    }
+  }
+  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd < engine.torqueHighRpm)) {
+    throw new Error('La courbe de couple est incohérente : vérifiez l’ordre des régimes des points 1, 3 et 4.')
+  }
+  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd < engine.powerHighRpm)) {
+    throw new Error('La courbe de puissance est incohérente : vérifiez l’ordre des régimes des points 1, 3 et 4.')
+  }
+
+  const targetRpm = engine.powerStart
   const finalDrive = setup.finalDrive
   const shifts = gears.slice(0, -1).map((_, i) => {
     const shiftRpm = findShiftRpm(i + 1, gears, { ...engine, limiter })
+    if (shiftRpm === null) {
+      throw new Error(`Aucun point de passage cohérent trouvé entre la ${i + 1}e et la ${i + 2}e. Vérifiez les rapports et la courbe moteur.`)
+    }
+    const afterShiftRpm = estimatePostShiftRpm(shiftRpm, gears[i], gears[i + 1])
+    if (afterShiftRpm >= shiftRpm) {
+      throw new Error(`Passage incohérent entre la ${i + 1}e et la ${i + 2}e : le régime augmenterait après le changement.`)
+    }
     return {
       gear: i + 1,
       shiftRpm,
-      afterShiftRpm: estimatePostShiftRpm(shiftRpm, gears[i], gears[i + 1]),
+      afterShiftRpm,
       wheelTorqueBefore: Math.round(estimatedTorque(shiftRpm, engine) * gears[i] * finalDrive),
-      wheelTorqueAfter: Math.round(estimatedTorque(estimatePostShiftRpm(shiftRpm, gears[i], gears[i + 1]), engine) * gears[i + 1] * finalDrive),
+      wheelTorqueAfter: Math.round(estimatedTorque(afterShiftRpm, engine) * gears[i + 1] * finalDrive),
       cutMs: engine.shiftCutMs,
     }
   })
