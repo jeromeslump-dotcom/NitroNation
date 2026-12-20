@@ -5,7 +5,7 @@ const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], final
 const number = (v: string, fallback: number) => Number.isFinite(Number(v)) ? Number(v) : fallback
 
 function App() {
-  const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerRpm: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
+  const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerStart: 6000, powerEnd: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
   const [setup, setSetup] = useState<Setup>(initialSetup)
   const [feedback, setFeedback] = useState<Feedback>('unknown')
   const [arrivalGear, setArrivalGear] = useState(6)
@@ -70,7 +70,7 @@ function App() {
           </div>
           <div className="engine-group power-group">
             <div className="engine-group-title"><span className="engine-color-dot"></span><div><h3>COURBE DE PUISSANCE <b>kW</b></h3><p>Valeurs de puissance moteur — vert</p></div></div>
-            <div className="curve-guide power-guide" role="img" aria-label="Courbe de puissance avec les repères 1 point bas, 2 puissance maximale, 4 point haut après la chute">
+            <div className="curve-guide power-guide" role="img" aria-label="Courbe de puissance avec les repères 1 point bas, 2 puissance maximale, 3 début et fin du plateau, 4 point haut">
               <div className="curve-guide-heading">REPÈRES À RELEVER SUR LA COURBE</div>
               <svg viewBox="0 0 520 190" aria-hidden="true">
                 <path className="curve-axis" d="M38 12 V158 H500"/>
@@ -82,23 +82,23 @@ function App() {
                 <g className="power-number"><circle cx="470" cy="82" r="12"/><text x="470" y="86">4</text></g>
                 <text className="curve-axis-label" x="42" y="178">Régime moteur (tr/min)</text><text className="curve-axis-label" transform="translate(13 112) rotate(-90)">Puissance (kW)</text>
               </svg>
-              <div className="curve-legend power-legend"><span><b>1</b> Point bas</span><span><b>2</b> Puissance maximale</span><span><b>4</b> Point haut</span></div>
+              <div className="curve-legend power-legend"><span><b>1</b> Point bas</span><span><b>2</b> Puissance maximale</span><span><b>3</b> Début et fin du plateau</span><span><b>4</b> Point haut</span></div>
             </div>
-            <div className="field-grid power-point-rows">
-              <div className="power-point-row">
-                <span className="power-point-label"><b>1</b> Point bas</span>
-                <label className="unit-kw"><span>Puissance</span><span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
-                <label><span>Régime</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
+            <div className="torque-point-rows power-point-rows">
+              <div className="torque-point-row power-point-row">
+                <label className="unit-kw"><span className="field-name"><b>1</b> Puissance au point bas</span><span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
+                <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
               </div>
-              <div className="power-point-row">
-                <span className="power-point-label"><b>2</b> Puissance maximale</span>
-                <label className="unit-kw"><span>Puissance</span><span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
-                <label><span>Régime</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
+              <div className="torque-point-row power-point-row">
+                <label className="unit-kw"><span className="field-name"><b>2</b> Puissance maximale</span><span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
               </div>
-              <div className="power-point-row">
-                <span className="power-point-label"><b>2</b> Point haut</span>
-                <label className="unit-kw"><span>Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
-                <label><span>Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
+              <div className="torque-point-row power-point-row">
+                <label><span className="field-name"><b>3</b> Début du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerStart} onChange={e => setEngine({ ...engine, powerStart: number(e.target.value, 1000) })}/></label>
+                <label><span className="field-name"><b>3</b> Fin du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerEnd} onChange={e => setEngine({ ...engine, powerEnd: number(e.target.value, 1000) })}/></label>
+              </div>
+              <div className="torque-point-row power-point-row">
+                <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
+                <label className="unit-kw"><span className="field-name"><b>4</b> Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
               </div>
             </div>
           </div>
