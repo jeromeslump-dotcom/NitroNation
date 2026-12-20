@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { estimatePostShiftRpm, optimizeSetup, type Feedback, type Setup } from './lib/optimizer'
 
+const initialEngine = { torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerStart: 6000, powerEnd: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 }
 const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], finalDrive: 3.20, limiter: 7600 }
 const number = (v: string, fallback: number) => { const parsed = Number(v.trim().replace(',', '.')); return Number.isFinite(parsed) ? parsed : fallback }
 type PassageMeasure = { time: string; speed: string; rpm: string }
-type RunTest = { id: number; date: string; setup: Setup; shiftCutMs: number; startRpm: string; mileTime: string; passages: PassageMeasure[]; arrivalGear: number; arrivalRpm: number }
+type RunTest = { id: number; date: string; setup: Setup; engine: typeof initialEngine; shiftCutMs: number; startRpm: string; mileTime: string; passages: PassageMeasure[]; arrivalGear: number; arrivalRpm: number }
 
 function App() {
-  const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerStart: 6000, powerEnd: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
+  const [engine, setEngine] = useState(initialEngine)
   const [setup, setSetup] = useState<Setup>(initialSetup)
   const [finalDriveInput, setFinalDriveInput] = useState(String(initialSetup.finalDrive))
   const [feedback, setFeedback] = useState<Feedback>('unknown')
@@ -27,7 +28,7 @@ function App() {
   const updatePassage = (index: number, field: keyof PassageMeasure, value: string) => setPassages(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row))
   const addRunTest = () => {
     if (!mileTime.trim() && !passages.some(row => row.time.trim())) { setOptimizationError('Saisissez au moins un temps de passage ou le temps final au mile.'); return }
-    const test: RunTest = { id: Date.now(), date: new Date().toLocaleTimeString('fr-FR'), setup: { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter: setup.limiter }, shiftCutMs: engine.shiftCutMs, startRpm, mileTime, passages: passages.map(row => ({ ...row })), arrivalGear, arrivalRpm }
+    const test: RunTest = { id: Date.now(), date: new Date().toLocaleTimeString('fr-FR'), setup: { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter: setup.limiter }, engine: { ...engine }, shiftCutMs: engine.shiftCutMs, startRpm, mileTime, passages: passages.map(row => ({ ...row })), arrivalGear, arrivalRpm }
     setTests(items => [...items, test]); setOptimizationError(null)
   }
   const removeRunTest = (id: number) => setTests(items => items.filter(test => test.id !== id))
@@ -170,7 +171,7 @@ function App() {
           {tests.map((test, index) => <article className="test-card" key={test.id}>
             <div className="test-card-head"><strong>Essai {index + 1}</strong><span>{test.date}</span><button className="remove-test" onClick={() => removeRunTest(test.id)} aria-label={`Supprimer l'essai ${index + 1}`}>×</button></div>
             <div className="test-summary"><span>RF <b>{test.setup.finalDrive.toFixed(3)}</b></span><span>ECU <b>{test.setup.limiter}</b></span><span>Coupure <b>{test.shiftCutMs} ms</b></span><span>Mile <b>{test.mileTime ? `${test.mileTime} s` : '—'}</b></span></div>
-            <p className="test-ratios">Rapports : {test.setup.gears.map(r => r.toFixed(3)).join(' · ')}</p>
+            <p className="test-ratios">Rapports : {test.setup.gears.map(r => r.toFixed(3)).join(' · ')}</p><p className="test-ratios">Moteur : couple max {test.engine.maxTorque} Nm · puissance max {test.engine.maxPower} kW · point haut {test.engine.torqueHighRpm} tr/min · coupure {test.engine.shiftCutMs} ms · départ {test.startRpm || '—'} tr/min</p>
             <div className="test-passages">{test.passages.map((row, i) => row.time || row.speed || row.rpm ? <span key={i}>{i + 1}→{i + 2} : {row.time || '—'} s · {row.speed || '—'} km/h · {row.rpm || '—'} tr/min</span> : null)}</div>
           </article>)}
           <button className="secondary clear-tests" onClick={() => setTests([])}>Effacer tous les essais</button>
