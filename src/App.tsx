@@ -88,7 +88,7 @@ function App() {
                 <label><span>Régime</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
               </div>
               <div className="power-point-row">
-                <span className="power-point-label"><b>4</b> Point haut</span>
+                <span className="power-point-label"><b>2</b> Point haut</span>
                 <label className="unit-kw"><span>Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
                 <label><span>Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
               </div>
