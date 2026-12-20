@@ -74,11 +74,12 @@ function App() {
               <div className="curve-guide-heading">REPÈRES À RELEVER SUR LA COURBE</div>
               <svg viewBox="0 0 520 190" aria-hidden="true">
                 <path className="curve-axis" d="M38 12 V158 H500"/>
-                <path className="power-curve" d="M42 139 C100 128 145 82 225 48 C270 28 310 25 350 38 C395 52 425 91 485 111"/>
-                <circle className="power-point" cx="42" cy="139" r="5"/><circle className="power-point" cx="310" cy="30" r="5"/>
+                <path className="power-curve" d="M42 139 C100 128 145 82 225 48 H350 C395 52 425 91 485 111"/>
+                <circle className="power-point" cx="42" cy="139" r="5"/><circle className="power-point" cx="225" cy="48" r="5"/><circle className="power-point" cx="350" cy="48" r="5"/>
                 <circle className="power-point" cx="485" cy="111" r="5"/>
                 <g className="power-number"><circle cx="55" cy="118" r="12"/><text x="55" y="122">1</text></g>
-                <g className="power-number"><circle cx="310" cy="12" r="12"/><text x="310" y="16">2</text></g>
+                <g className="power-number"><circle cx="225" cy="23" r="12"/><text x="225" y="27">2</text></g>
+                <g className="power-number"><circle cx="285" cy="23" r="12"/><text x="285" y="27">3</text></g>
                 <g className="power-number"><circle cx="470" cy="82" r="12"/><text x="470" y="86">4</text></g>
                 <text className="curve-axis-label" x="42" y="178">Régime moteur (tr/min)</text><text className="curve-axis-label" transform="translate(13 112) rotate(-90)">Puissance (kW)</text>
               </svg>
