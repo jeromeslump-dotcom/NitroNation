@@ -72,3 +72,26 @@
 .power-point-row label.unit-kw input{color:#8bea8e;border-color:#356b3b}
 .power-point-row label.unit-kw input:focus{border-color:#72df75}
 .power-point-row .field-name b{background:#72df75;color:#102012}
+
+/* Temporary run measurements and in-memory test history. */
+.passage-entry,.test-history{border-top:1px solid #2c3542;padding-top:16px;margin-top:16px}
+.subheading h3{font-size:12px;margin:0 0 4px;color:#e8edf4}
+.subheading p{font-size:10px;color:#8995a5;margin:0 0 12px;line-height:1.5}
+.passage-row{display:grid;grid-template-columns:55px repeat(3,minmax(0,1fr));gap:9px;align-items:end;margin:10px 0;padding:10px;background:#111822;border:1px solid #303b49;border-radius:5px}
+.passage-row>strong{font:700 14px 'Barlow Condensed';color:#d7ff45;padding-bottom:10px}
+.passage-row label{display:flex;flex-direction:column;gap:6px;color:#9da9b8;font-size:9px}
+.passage-row input{width:100%;min-width:0;background:#0d141d;border:1px solid #344050;border-radius:4px;color:#f4f6fa;padding:9px 7px;font-size:12px}
+.passage-row input:focus{outline:none;border-color:#d7ff45}
+.save-test{margin-top:8px;width:100%}
+.test-card{background:#101720;border:1px solid #354252;border-radius:6px;padding:12px;margin:10px 0}
+.test-card-head{display:flex;align-items:center;gap:10px}
+.test-card-head strong{font:700 16px 'Barlow Condensed';color:#d7ff45}
+.test-card-head>span{font-size:9px;color:#7f8c9c}
+.remove-test{margin-left:auto;border:0;background:#303b49;color:#e8edf4;border-radius:4px;width:25px;height:25px;font-size:18px;cursor:pointer}
+.test-summary{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px}
+.test-summary span,.test-ratios,.test-passages span{font-size:10px;color:#929eae}
+.test-summary b{color:#eef2f7}
+.test-ratios{margin:9px 0}
+.test-passages{display:grid;gap:4px}
+.clear-tests{margin-top:8px;width:100%}
+@media(max-width:520px){.passage-row{grid-template-columns:42px 1fr 1fr;gap:7px}.passage-row label:last-child{grid-column:2/-1}.passage-row>strong{grid-row:1/3;align-self:center}.test-summary{gap:7px 10px}}
