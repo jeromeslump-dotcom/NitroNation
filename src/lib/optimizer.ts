@@ -17,6 +17,14 @@ export type Engine = {
 }
 export type Setup = { gears: number[]; finalDrive: number; limiter: number }
 export type Feedback = 'spin' | 'good' | 'drop' | 'unknown'
+export type LearningTest = {
+  setup: Setup
+  engine: Engine
+  shiftCutMs: number
+  arrival: { time: string; rpm: string; speed: string }
+  arrivalGear: number
+  passages: { time: string; rpm: string; speed: string }[]
+}
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const round3 = (n: number) => Math.round(n * 1000) / 1000
@@ -36,81 +44,143 @@ export function estimatedPower(rpm: number, engine: Engine): number {
   return lerp(engine.maxPower, engine.powerHigh, (rpm - engine.powerEnd) / (engine.powerHighRpm - engine.powerEnd))
 }
 
-// Compare wheel-torque proxies at equal road speed. The next gear becomes
-// preferable when its engine torque multiplied by its ratio exceeds the
-// current gear's value. Power is retained as a secondary sanity check.
-export function findShiftRpm(gear: number, gears: number[], engine: Engine): number | null {
-  const current = gears[gear - 1]
-  const next = gears[gear]
-  if (!Number.isFinite(current) || !Number.isFinite(next) || current <= 0 || next <= 0 || next >= current) return null
-  const ratio = next / current
-  let bestRpm: number | null = null
-  let bestGap = Number.POSITIVE_INFINITY
-  for (let rpm = Math.max(engine.torqueLowRpm, 2500); rpm <= engine.limiter - 10; rpm += 10) {
-    const after = rpm * ratio
-    if (after < engine.torqueLowRpm || after >= rpm) continue
-    const currentForce = estimatedTorque(rpm, engine) * current
-    const nextForce = estimatedTorque(after, engine) * next
-    const gap = Math.abs(currentForce - nextForce)
-    // Prefer the crossover at which the next gear can take over, not a
-    // fixed percentage of the limiter.
-    if (nextForce >= currentForce && gap < bestGap) {
-      bestGap = gap
-      bestRpm = rpm
-    }
-  }
-  // If the next gear never overtakes the current one before the limiter,
-  // there is no torque crossover. The engine still has to change gear at its
-  // maximum permitted rpm, so use the limiter as the constrained shift point
-  // instead of reporting a false incoherence or inventing an earlier rpm.
-  return bestRpm === null ? engine.limiter : Math.round(bestRpm / 10) * 10
+function validate(setup: Setup, engine: Engine) {
+  if (setup.gears.length < 2 || setup.gears.some(r => !Number.isFinite(r) || r < 0.4 || r > 5)) throw new Error('Les rapports doivent être compris entre 0,400 et 5,000.')
+  for (let i = 1; i < setup.gears.length; i++) if (setup.gears[i] >= setup.gears[i - 1]) throw new Error(`Rapports incohérents : la ${i + 1}e doit être inférieure à la ${i}e.`)
+  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd < engine.torqueHighRpm)) throw new Error('La courbe de couple est incohérente : vérifiez les régimes des points 1, 3 et 4.')
+  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd < engine.powerHighRpm)) throw new Error('La courbe de puissance est incohérente : vérifiez les régimes des points 1, 3 et 4.')
+  if (engine.shiftCutMs < 0 || !Number.isFinite(engine.shiftCutMs)) throw new Error('La durée de coupure doit être un nombre positif.')
 }
 
-export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback, _arrivalGear: number, _arrivalRpm: number) {
-  // This first simulation-oriented test deliberately preserves the player's
-  // ratios. We need measured run times to calibrate the full-mile model;
-  // inventing mass, tyre radius or drag would create false precision.
-  const limiter = clamp(setup.limiter, 6800, 8160)
-  const gears = [...setup.gears]
-
-  if (gears.length < 2 || gears.some(ratio => !Number.isFinite(ratio) || ratio <= 0)) {
-    throw new Error('Les rapports doivent être des nombres positifs valides.')
+function engineSweetSpot(engine: Engine, limiter: number) {
+  let bestRpm = engine.torqueStart
+  let bestScore = -Infinity
+  const maxTorque = Math.max(engine.maxTorque, 1)
+  const maxPower = Math.max(engine.maxPower, 1)
+  const ceiling = Math.min(limiter - 100, engine.torqueHighRpm)
+  for (let rpm = Math.max(1000, engine.torqueLowRpm); rpm <= ceiling; rpm += 10) {
+    // Normalize Nm and kW before combining them: torque remains primary,
+    // power is a secondary check rather than being added in raw units.
+    const score = 0.65 * estimatedTorque(rpm, engine) / maxTorque + 0.35 * estimatedPower(rpm, engine) / maxPower
+    if (score > bestScore) { bestScore = score; bestRpm = rpm }
   }
-  for (let i = 1; i < gears.length; i++) {
-    if (gears[i] >= gears[i - 1]) {
-      throw new Error(`Rapports incohérents : la ${i + 1}e (${gears[i].toFixed(3)}) doit être inférieure à la ${i}e (${gears[i - 1].toFixed(3)}).`)
-    }
-  }
-  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd < engine.torqueHighRpm)) {
-    throw new Error('La courbe de couple est incohérente : vérifiez l’ordre des régimes des points 1, 3 et 4.')
-  }
-  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd < engine.powerHighRpm)) {
-    throw new Error('La courbe de puissance est incohérente : vérifiez l’ordre des régimes des points 1, 3 et 4.')
-  }
-
-  const targetRpm = engine.powerStart
-  const finalDrive = setup.finalDrive
-  const shifts = gears.slice(0, -1).map((_, i) => {
-    const shiftRpm = findShiftRpm(i + 1, gears, { ...engine, limiter })
-    if (shiftRpm === null) {
-      throw new Error(`Aucun point de passage cohérent trouvé entre la ${i + 1}e et la ${i + 2}e. Vérifiez les rapports et la courbe moteur.`)
-    }
-    const afterShiftRpm = estimatePostShiftRpm(shiftRpm, gears[i], gears[i + 1])
-    if (afterShiftRpm >= shiftRpm) {
-      throw new Error(`Passage incohérent entre la ${i + 1}e et la ${i + 2}e : le régime augmenterait après le changement.`)
-    }
-    return {
-      gear: i + 1,
-      shiftRpm,
-      afterShiftRpm,
-      wheelTorqueBefore: Math.round(estimatedTorque(shiftRpm, engine) * gears[i] * finalDrive),
-      wheelTorqueAfter: Math.round(estimatedTorque(afterShiftRpm, engine) * gears[i + 1] * finalDrive),
-      cutMs: engine.shiftCutMs,
-    }
-  })
-  return { gears, finalDrive, limiter, shifts, targetRpm, shiftCutMs: engine.shiftCutMs, feedback: _feedback, arrivalGear: _arrivalGear, arrivalRpm: _arrivalRpm }
+  return Math.round(bestRpm / 10) * 10
 }
 
 export function estimatePostShiftRpm(rpm: number, from: number, to: number) {
   return Math.round(rpm * to / from)
+}
+
+export function findShiftRpm(gear: number, gears: number[], engine: Engine): number | null {
+  const current = gears[gear - 1]
+  const next = gears[gear]
+  if (!Number.isFinite(current) || !Number.isFinite(next) || current <= 0 || next <= 0 || next >= current) return null
+  let bestRpm: number | null = null
+  let bestScore = -Infinity
+  const maxShift = Math.min(engine.limiter - 100, engine.torqueHighRpm)
+  for (let rpm = Math.max(engine.torqueLowRpm, 2500); rpm <= maxShift; rpm += 10) {
+    const after = estimatePostShiftRpm(rpm, current, next)
+    if (after < engine.torqueLowRpm || after >= rpm) continue
+    const beforeForce = estimatedTorque(rpm, engine) * current
+    const afterForce = estimatedTorque(after, engine) * next
+    // A small preference for shifting before the current gear falls off,
+    // while accounting for the real, vehicle-specific interruption.
+    const balance = Math.min(beforeForce, afterForce) + 0.08 * Math.max(beforeForce, afterForce)
+    const cutPenalty = engine.shiftCutMs * 0.00002 * beforeForce
+    const score = balance - cutPenalty
+    if (score > bestScore) { bestScore = score; bestRpm = rpm }
+  }
+  return bestRpm === null ? maxShift : bestRpm
+}
+
+function sameEngine(a: Engine, b: Engine) {
+  return Math.abs(a.maxTorque - b.maxTorque) / Math.max(a.maxTorque, 1) < 0.08
+    && Math.abs(a.maxPower - b.maxPower) / Math.max(a.maxPower, 1) < 0.08
+}
+
+export function optimizeSetup(
+  setup: Setup,
+  engine: Engine,
+  feedback: Feedback,
+  arrivalGear: number,
+  arrivalRpm: number,
+  arrivalTime = 0,
+  tests: LearningTest[] = [],
+) {
+  const limiter = clamp(setup.limiter, 6800, 8160)
+  const model = { ...engine, limiter }
+  validate(setup, model)
+
+  // Use the fastest measured configuration as an empirical anchor when it
+  // belongs to the same engine and has the same number of gears.
+  const comparable = tests.filter(t =>
+    Number(t.arrival.time.replace(',', '.')) > 0
+    && t.setup.gears.length === setup.gears.length
+    && sameEngine(t.engine, engine),
+  ).sort((a, b) => Number(a.arrival.time.replace(',', '.')) - Number(b.arrival.time.replace(',', '.')))
+  const bestMeasured = comparable[0]
+  const base = bestMeasured ? {
+    gears: [...bestMeasured.setup.gears],
+    finalDrive: bestMeasured.setup.finalDrive,
+    limiter: bestMeasured.setup.limiter,
+  } : { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter }
+
+  const sweetRpm = engineSweetSpot(model, limiter)
+  // Re-space gears around the engine's useful range. Keep first gear as the
+  // player's launch reference; adapt the remaining gears progressively.
+  const suggestedGears = [...base.gears]
+  const shiftCeiling = Math.min(limiter - 100, engine.torqueHighRpm)
+  const targetDrop = clamp(sweetRpm / shiftCeiling, 0.62, 0.90)
+  for (let i = 1; i < suggestedGears.length; i++) {
+    suggestedGears[i] = round3(suggestedGears[i - 1] * targetDrop)
+  }
+
+  // First-gear feedback only changes the launch ratio, not the whole box.
+  if (feedback === 'spin') suggestedGears[0] = round3(clamp(suggestedGears[0] * 0.97, 0.4, 5))
+  if (feedback === 'drop') suggestedGears[0] = round3(clamp(suggestedGears[0] * 1.03, 0.4, 5))
+  // Keep the ratios strictly descending and inside the game's input range.
+  for (let i = 1; i < suggestedGears.length; i++) {
+    suggestedGears[i] = round3(Math.min(suggestedGears[i], suggestedGears[i - 1] - 0.001))
+    if (suggestedGears[i] < 0.4) throw new Error('L’étagement calculé sort de la plage autorisée. Vérifiez le nombre de rapports et la courbe moteur.')
+  }
+
+  let finalDrive = base.finalDrive
+  let arrivalTargetRpm = sweetRpm
+  if (arrivalRpm > 0 && arrivalGear >= 1 && arrivalGear <= base.gears.length) {
+    // A first measurement is only a calibration point. Limit the first
+    // correction to 4% so one run cannot produce a drastic final-drive jump.
+    const correction = clamp(arrivalTargetRpm / arrivalRpm, 0.96, 1.04)
+    finalDrive = round3(clamp(base.finalDrive * correction, 1, 5))
+  }
+
+  const optimizedSetup: Setup = { gears: suggestedGears, finalDrive, limiter }
+  const shifts = suggestedGears.slice(0, -1).map((_, i) => {
+    const shiftRpm = findShiftRpm(i + 1, suggestedGears, model)
+    if (shiftRpm === null) throw new Error(`Aucun passage cohérent trouvé entre les rapports ${i + 1} et ${i + 2}.`)
+    const afterShiftRpm = estimatePostShiftRpm(shiftRpm, suggestedGears[i], suggestedGears[i + 1])
+    return {
+      gear: i + 1,
+      shiftRpm,
+      afterShiftRpm,
+      wheelTorqueBefore: Math.round(estimatedTorque(shiftRpm, model) * suggestedGears[i] * finalDrive),
+      wheelTorqueAfter: Math.round(estimatedTorque(afterShiftRpm, model) * suggestedGears[i + 1] * finalDrive),
+      cutMs: engine.shiftCutMs,
+    }
+  })
+
+  return {
+    ...optimizedSetup,
+    shifts,
+    targetRpm: sweetRpm,
+    arrivalTargetRpm,
+    shiftCutMs: engine.shiftCutMs,
+    feedback,
+    arrivalGear,
+    arrivalRpm,
+    arrivalTime,
+    empiricalTests: comparable.length,
+    bestMeasuredTime: bestMeasured ? Number(bestMeasured.arrival.time.replace(',', '.')) : null,
+    basedOnBestTest: Boolean(bestMeasured),
+    estimatedOnly: true,
+  }
 }
