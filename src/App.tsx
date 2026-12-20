@@ -7,6 +7,7 @@ const number = (v: string, fallback: number) => { const parsed = Number(v.trim()
 function App() {
   const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerStart: 6000, powerEnd: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
   const [setup, setSetup] = useState<Setup>(initialSetup)
+  const [finalDriveInput, setFinalDriveInput] = useState(String(initialSetup.finalDrive))
   const [feedback, setFeedback] = useState<Feedback>('unknown')
   const [arrivalGear, setArrivalGear] = useState(6)
   const [arrivalRpm, setArrivalRpm] = useState(6200)
@@ -30,6 +31,7 @@ function App() {
   const applyOptimized = () => {
     if (!optimized) return
     setSetup({ gears: optimized.gears, finalDrive: optimized.finalDrive, limiter: optimized.limiter })
+    setFinalDriveInput(String(optimized.finalDrive))
     setOptimized(null)
   }
 
@@ -126,7 +128,7 @@ function App() {
         <div className="section-title"><span className="step">02</span><div><h2>Transmission actuelle</h2><p>Modifiez chaque rapport indépendamment</p></div></div>
         <div className="field-grid compact">
           <label>Nombre de rapports<select value={setup.gears.length} onChange={e => updateGearCount(Number(e.target.value))}>{[4,5,6,7,8,9].map(n => <option key={n}>{n}</option>)}</select></label>
-          <label>Rapport final <span>RF</span><input type="number" min="1" max="5" step="0.001" value={setup.finalDrive} onChange={e => setSetup({ ...setup, finalDrive: number(e.target.value, 1) })}/></label>
+          <label>Rapport final <span>RF</span><input type="text" inputMode="decimal" value={finalDriveInput} onChange={e => setFinalDriveInput(e.target.value)} onBlur={() => { const parsed = Number(finalDriveInput.trim().replace(',', '.')); if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 5) { setSetup(s => ({ ...s, finalDrive: parsed })); setFinalDriveInput(String(parsed)) } else { setFinalDriveInput(String(setup.finalDrive)) } }}/></label>
           <label className="wide">Rupteur actuel <span>tr/min</span><input type="number" min="6800" max="8160" step="10" value={setup.limiter} onChange={e => setSetup({ ...setup, limiter: number(e.target.value, 6800) })}/></label>
         </div>
         <div className="gear-list">{setup.gears.map((g, i) => <label className="gear-row" key={i}><span className="gear-number">{i + 1}</span><span className="gear-label">Rapport {i + 1}</span><input aria-label={`Rapport ${i + 1}`} type="number" min="0.4" max="5" step="0.001" value={g} onChange={e => updateGear(i, number(e.target.value, 0.4))}/><small>{i === 0 ? 'DÉPART' : i === setup.gears.length - 1 ? 'FINAL' : 'RAPPORT'}</small></label>)}</div>
