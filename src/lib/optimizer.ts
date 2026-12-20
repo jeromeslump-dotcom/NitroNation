@@ -59,7 +59,11 @@ export function findShiftRpm(gear: number, gears: number[], engine: Engine): num
       bestRpm = rpm
     }
   }
-  return bestRpm === null ? null : Math.round(bestRpm / 10) * 10
+  // If the next gear never overtakes the current one before the limiter,
+  // there is no torque crossover. The engine still has to change gear at its
+  // maximum permitted rpm, so use the limiter as the constrained shift point
+  // instead of reporting a false incoherence or inventing an earlier rpm.
+  return bestRpm === null ? engine.limiter : Math.round(bestRpm / 10) * 10
 }
 
 export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback, _arrivalGear: number, _arrivalRpm: number) {
