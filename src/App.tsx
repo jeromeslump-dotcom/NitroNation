@@ -31,12 +31,35 @@ function App() {
     <div className="layout">
       <section className="panel">
         <div className="section-title"><span className="step">01</span><div><h2>Caractéristiques moteur</h2><p>Valeurs relevées dans le jeu</p></div></div>
-        <div className="field-grid">
-          <label>Régime du point bas <span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label><label>Couple à ce régime <span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label><label className="unit-nm">Couple maximal <span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
-          <label>Puissance au régime bas <span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label><label className="unit-kw">Puissance maximale <span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
-          <label>Début du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
-          <label>Fin du plateau de couple <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label><label>Régime du couple après chute <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label><label>Couple après chute <span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
-          <label>Régime de puissance maximale <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label><label>Régime du point haut <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label><label>Puissance après chute <span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label><label className="wide">Coupure au changement <span>ms · valeur propre à la voiture</span><input type="number" min="200" max="600" step="1" value={engine.shiftCutMs} onChange={e => setEngine({ ...engine, shiftCutMs: number(e.target.value, 259) })}/></label>
+        <div className="engine-groups">
+          <div className="engine-group torque-group">
+            <div className="engine-group-title"><span className="engine-color-dot"></span><div><h3>COURBE DE COUPLE <b>Nm</b></h3><p>Valeurs de couple moteur — orange</p></div></div>
+            <div className="field-grid">
+              <label>Régime du point bas <span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
+              <label className="unit-nm">Couple au point bas <span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label>
+              <label className="unit-nm">Couple maximal <span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
+              <label>Début du plateau <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
+              <label>Fin du plateau <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label>
+              <label>Régime du point haut <span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label>
+              <label className="unit-nm">Couple après la chute <span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
+            </div>
+          </div>
+          <div className="engine-group power-group">
+            <div className="engine-group-title"><span className="engine-color-dot"></span><div><h3>COURBE DE PUISSANCE <b>kW</b></h3><p>Valeurs de puissance moteur — vert</p></div></div>
+            <div className="field-grid">
+              <label>Puissance au point bas <span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
+              <label className="unit-kw">Puissance maximale <span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
+              <label>Régime de puissance maximale <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerRpm} onChange={e => setEngine({ ...engine, powerRpm: number(e.target.value, 1000) })}/></label>
+              <label>Régime du point haut <span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
+              <label className="unit-kw">Puissance après la chute <span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
+            </div>
+          </div>
+          <div className="engine-group shift-group">
+            <div className="engine-group-title"><span className="engine-color-dot"></span><div><h3>TRANSMISSION</h3><p>Temps de coupure propre à cette voiture</p></div></div>
+            <div className="field-grid compact">
+              <label className="wide">Coupure au changement <span>millisecondes (ms)</span><input type="number" min="200" max="600" step="1" value={engine.shiftCutMs} onChange={e => setEngine({ ...engine, shiftCutMs: number(e.target.value, 259) })}/></label>
+            </div>
+          </div>
         </div>
         <p className="hint">Courbes interpolées entre les points saisis. La coupure de changement est une caractéristique fixe de la voiture. Les rapports sont conservés pendant ce premier test : le calculateur analyse les passages sans inventer le poids ni le diamètre des roues.</p>
       </section>
