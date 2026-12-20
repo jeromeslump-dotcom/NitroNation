@@ -174,6 +174,7 @@ function App() {
             <p className="test-ratios">Rapports : {test.setup.gears.map(r => r.toFixed(3)).join(' · ')}</p><p className="test-ratios">Arrivée au mile : {test.arrival.time || '—'} s · {test.arrival.speed || '—'} km/h · {test.arrival.rpm || '—'} tr/min</p><p className="test-ratios">Moteur : couple max {test.engine.maxTorque} Nm · puissance max {test.engine.maxPower} kW · point haut {test.engine.torqueHighRpm} tr/min · coupure {test.engine.shiftCutMs} ms · départ {test.startRpm || '—'} tr/min</p>
             <div className="test-passages">{test.passages.map((row, i) => row.time || row.speed || row.rpm ? <span key={i}>{i + 1}→{i + 2} : {row.time || '—'} s · {row.speed || '—'} km/h · {row.rpm || '—'} tr/min</span> : null)}</div>
           </article>)}
+          {bestTest && <div className="empirical-result"><h3>Meilleur essai enregistré</h3><p><strong>{bestTest.arrival.time} s</strong> au mile — {bestTest.date}</p><p>RF {bestTest.setup.finalDrive.toFixed(3)} · ECU {bestTest.setup.limiter} · {bestTest.setup.gears.length} rapports.</p></div>}
           <button className="secondary clear-tests" onClick={() => setTests([])}>Effacer tous les essais</button>
         </div>}
         <div className="feedback"><h3>Comportement en première</h3><p>Comment se passe le départ ?</p><div className="choices">
