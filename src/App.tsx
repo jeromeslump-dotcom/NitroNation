@@ -50,14 +50,22 @@ function App() {
               </svg>
               <div className="curve-legend"><span><b>1</b> Point bas</span><span><b>2</b> Couple maximal</span><span><b>3</b> Début et fin du plateau</span><span><b>4</b> Point haut</span></div>
             </div>
-            <div className="field-grid">
-              <label className="unit-nm"><span className="field-name"><b>1</b> Couple au point bas</span><span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label>
-              <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
-              <label className="unit-nm"><span className="field-name"><b>2</b> Couple maximal</span><span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
-              <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label>
-              <label><span className="field-name"><b>3</b> Début du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
-              <label><span className="field-name"><b>3</b> Fin du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label>
-              <label className="unit-nm wide"><span className="field-name"><b>4</b> Couple après la chute</span><span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
+            <div className="torque-point-rows">
+              <div className="torque-point-row">
+                <label className="unit-nm"><span className="field-name"><b>1</b> Couple au point bas</span><span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label>
+                <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
+              </div>
+              <div className="torque-point-row">
+                <label className="unit-nm"><span className="field-name"><b>2</b> Couple maximal</span><span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
+              </div>
+              <div className="torque-point-row">
+                <label><span className="field-name"><b>3</b> Début du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
+                <label><span className="field-name"><b>3</b> Fin du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueEnd} onChange={e => setEngine({ ...engine, torqueEnd: number(e.target.value, 1000) })}/></label>
+              </div>
+              <div className="torque-point-row">
+                <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label>
+                <label className="unit-nm"><span className="field-name"><b>4</b> Couple après la chute</span><span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
+              </div>
             </div>
           </div>
           <div className="engine-group power-group">
