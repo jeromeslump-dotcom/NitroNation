@@ -19,7 +19,7 @@ export type Setup = { gears: number[]; finalDrive: number; limiter: number }
 export type Feedback = 'spin' | 'good' | 'drop' | 'unknown'
 export type LearningTest = {
   setup: Setup
-  engine: Pick<Engine, 'maxTorque' | 'maxPower'>
+  engine: Omit<Engine, 'limiter'>
   shiftCutMs: number
   arrival: { time: string; rpm: string; speed: string }
   arrivalGear: number
@@ -93,9 +93,9 @@ export function findShiftRpm(gear: number, gears: number[], engine: Engine): num
   return bestRpm === null ? maxShift : bestRpm
 }
 
-function sameEngine(a: Pick<Engine, 'maxTorque' | 'maxPower'>, b: Pick<Engine, 'maxTorque' | 'maxPower'>) {
-  return Math.abs(a.maxTorque - b.maxTorque) / Math.max(a.maxTorque, 1) < 0.08
-    && Math.abs(a.maxPower - b.maxPower) / Math.max(a.maxPower, 1) < 0.08
+function sameEngine(a: Omit<Engine, 'limiter'>, b: Engine) {
+  const keys: (keyof Omit<Engine, 'limiter'>)[] = ['torqueLowRpm', 'torqueLow', 'maxTorque', 'torqueStart', 'torqueEnd', 'torqueHighRpm', 'torqueHigh', 'powerLow', 'maxPower', 'powerStart', 'powerEnd', 'powerHighRpm', 'powerHigh', 'shiftCutMs']
+  return keys.every(key => Math.abs(a[key] - b[key]) / Math.max(Math.abs(b[key]), 1) < 0.08)
 }
 
 export function optimizeSetup(
