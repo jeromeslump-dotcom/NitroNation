@@ -117,7 +117,7 @@ function App() {
           <div className="engine-group shift-group">
             <div className="engine-group-title"><span className="engine-color-dot"></span><div><h3>TRANSMISSION</h3><p>Temps de coupure propre à cette voiture</p></div></div>
             <div className="field-grid compact">
-              <label className="wide">Coupure au changement <span>millisecondes (ms)</span><input type="number" min="200" max="600" step="1" value={engine.shiftCutMs} onChange={e => setEngine({ ...engine, shiftCutMs: number(e.target.value, 259) })}/></label>
+              <label className="wide">Coupure au changement <span>millisecondes (ms)</span><input type="number" min="50" max="600" step="0.1" value={engine.shiftCutMs} onChange={e => setEngine({ ...engine, shiftCutMs: number(e.target.value, 259) })}/></label>
             </div>
           </div>
         </div>
@@ -146,6 +146,8 @@ function App() {
           <button className={feedback === 'drop' ? 'selected' : ''} onClick={() => setFeedback('drop')}><b>↘</b> Grosse chute de régime</button>
         </div></div>
       </section>
+
+      <section className="panel"><div className="section-title"><span className="step">04</span><div><h2>Objectifs de l’optimiseur</h2><p>Le meilleur compromis pour le temps sur 1 mile</p></div></div><div className="hint"><p>L’optimiseur devra arbitrer entre trois éléments :</p><ul><li>Changer au bon moment pour conserver une bonne accélération.</li><li>Rester plus longtemps sur un rapport lorsque le gain d’accélération ne compense pas la coupure du changement de vitesse.</li><li>Éviter les régimes qui provoquent une casse moteur, en tenant compte des cycles de rupteur supportés.</li></ul><p>Le temps de coupure est propre à chaque voiture : par exemple 87,2 ms sur la Chiron et 350 ms sur la Clio. Les observations de casse à 6 900, 7 000, 7 100 et 7 200 tr/min serviront de première base au modèle de protection moteur.</p></div></section>
 
       <section className="action-panel"><div><strong>Prêt à comparer ?</strong><p>L'optimisation est une proposition de départ à valider en jeu.</p></div><button className="primary" onClick={runOptimization}>Optimiser la transmission <span>→</span></button></section>
 
