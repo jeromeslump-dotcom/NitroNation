@@ -11,13 +11,22 @@ function App() {
   const [arrivalGear, setArrivalGear] = useState(6)
   const [arrivalRpm, setArrivalRpm] = useState(6200)
   const [optimized, setOptimized] = useState<ReturnType<typeof optimizeSetup> | null>(null)
+  const [optimizationError, setOptimizationError] = useState<string | null>(null)
   const fullEngine = { ...engine, limiter: setup.limiter }
   const ratioRows = useMemo(() => setup.gears.map((ratio, i) => ({
     gear: i + 1, ratio, nextRpm: i < setup.gears.length - 1 ? estimatePostShiftRpm(setup.limiter - 100, ratio, setup.gears[i + 1]) : null,
   })), [setup])
   const updateGearCount = (count: number) => setSetup(s => ({ ...s, gears: count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count) }))
   const updateGear = (index: number, value: number) => setSetup(s => ({ ...s, gears: s.gears.map((g, i) => i === index ? value : g) }))
-  const runOptimization = () => setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, arrivalRpm))
+  const runOptimization = () => {
+    setOptimized(null)
+    setOptimizationError(null)
+    try {
+      setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, arrivalRpm))
+    } catch (error) {
+      setOptimizationError(error instanceof Error ? error.message : 'Impossible de calculer une proposition cohérente.')
+    }
+  }
   const applyOptimized = () => {
     if (!optimized) return
     setSetup({ gears: optimized.gears, finalDrive: optimized.finalDrive, limiter: optimized.limiter })
@@ -137,6 +146,8 @@ function App() {
       </section>
 
       <section className="action-panel"><div><strong>Prêt à comparer ?</strong><p>L'optimisation est une proposition de départ à valider en jeu.</p></div><button className="primary" onClick={runOptimization}>Optimiser la transmission <span>→</span></button></section>
+
+      {optimizationError && <section className="panel results"><div className="section-title"><span className="step">!</span><div><h2>Calcul interrompu</h2><p>Aucun réglage incohérent ne sera proposé.</p></div></div><p className="hint">{optimizationError}</p><div className="result-actions"><button className="secondary" onClick={() => setOptimizationError(null)}>Fermer</button></div></section>}
 
       {optimized && <section className="panel results">
         <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Comparez avant d'appliquer les réglages</p></div></div>
