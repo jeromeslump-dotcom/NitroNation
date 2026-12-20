@@ -5,7 +5,7 @@ const initialEngine = { torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, to
 const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], finalDrive: 3.20, limiter: 7600 }
 const number = (v: string, fallback: number) => { const parsed = Number(v.trim().replace(',', '.')); return Number.isFinite(parsed) ? parsed : fallback }
 type PassageMeasure = { time: string; speed: string; rpm: string }
-type RunTest = { id: number; date: string; setup: Setup; engine: typeof initialEngine; shiftCutMs: number; startRpm: string; mileTime: string; passages: PassageMeasure[]; arrivalGear: number; arrivalRpm: number }
+type RunTest = { id: number; date: string; setup: Setup; engine: typeof initialEngine; shiftCutMs: number; startRpm: string; passages: PassageMeasure[]; arrival: PassageMeasure; arrivalGear: number }
 
 function App() {
   const [engine, setEngine] = useState(initialEngine)
@@ -13,9 +13,8 @@ function App() {
   const [finalDriveInput, setFinalDriveInput] = useState(String(initialSetup.finalDrive))
   const [feedback, setFeedback] = useState<Feedback>('unknown')
   const [arrivalGear, setArrivalGear] = useState(6)
-  const [arrivalRpm, setArrivalRpm] = useState(6200)
   const [startRpm, setStartRpm] = useState('')
-  const [mileTime, setMileTime] = useState('')
+  const [arrival, setArrival] = useState<PassageMeasure>({ time: '', speed: '', rpm: '' })
   const [passages, setPassages] = useState<PassageMeasure[]>(initialSetup.gears.slice(0, -1).map(() => ({ time: '', speed: '', rpm: '' })))
   const [tests, setTests] = useState<RunTest[]>([])
   const [optimized, setOptimized] = useState<ReturnType<typeof optimizeSetup> | null>(null)
@@ -27,11 +26,13 @@ function App() {
   const updateGearCount = (count: number) => { setSetup(s => ({ ...s, gears: count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count) })); setPassages(rows => Array.from({ length: count - 1 }, (_, i) => rows[i] ?? { time: '', speed: '', rpm: '' })) }
   const updatePassage = (index: number, field: keyof PassageMeasure, value: string) => setPassages(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row))
   const addRunTest = () => {
-    if (!mileTime.trim() && !passages.some(row => row.time.trim())) { setOptimizationError('Saisissez au moins un temps de passage ou le temps final au mile.'); return }
-    const test: RunTest = { id: Date.now(), date: new Date().toLocaleTimeString('fr-FR'), setup: { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter: setup.limiter }, engine: { ...engine }, shiftCutMs: engine.shiftCutMs, startRpm, mileTime, passages: passages.map(row => ({ ...row })), arrivalGear, arrivalRpm }
+    if (!arrival.time.trim() && !passages.some(row => row.time.trim())) { setOptimizationError('Saisissez au moins un temps cumulé, notamment celui de l’arrivée au mile.'); return }
+    const test: RunTest = { id: Date.now(), date: new Date().toLocaleTimeString('fr-FR'), setup: { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter: setup.limiter }, engine: { ...engine }, shiftCutMs: engine.shiftCutMs, startRpm, passages: passages.map(row => ({ ...row })), arrival: { ...arrival }, arrivalGear }
     setTests(items => [...items, test]); setOptimizationError(null)
   }
   const removeRunTest = (id: number) => setTests(items => items.filter(test => test.id !== id))
+  const bestTest = tests.filter(test => number(test.arrival.time, 0) > 0).sort((a, b) => number(a.arrival.time, Infinity) - number(b.arrival.time, Infinity))[0]
+  const currentSetupMatchesBest = bestTest && bestTest.setup.gears.length === setup.gears.length && bestTest.setup.gears.every((ratio, i) => Math.abs(ratio - setup.gears[i]) < 0.0005) && Math.abs(bestTest.setup.finalDrive - setup.finalDrive) < 0.0005 && bestTest.setup.limiter === setup.limiter
   const updateGear = (index: number, value: number) => setSetup(s => ({ ...s, gears: s.gears.map((g, i) => i === index ? value : g) }))
   const runOptimization = () => {
     setOptimized(null)
@@ -149,12 +150,10 @@ function App() {
       </section>
 
       <section className="panel">
-        <div className="section-title"><span className="step">03</span><div><h2>Retour de course</h2><p>Deux informations faciles à relever à l'arrivée</p></div></div>
+        <div className="section-title"><span className="step">03</span><div><h2>Retour de course</h2><p>Temps, vitesse et régime à chaque passage et à l’arrivée</p></div></div>
         <div className="field-grid compact">
           <label>Régime au départ <span>tr/min</span><input type="number" min="0" step="10" value={startRpm} onChange={e => setStartRpm(e.target.value)}/></label>
-          <label>Temps final au mile <span>secondes</span><input type="text" inputMode="decimal" placeholder="Ex. 24.85" value={mileTime} onChange={e => setMileTime(e.target.value)}/></label>
           <label>Dernier rapport engagé<select value={arrivalGear} onChange={e => setArrivalGear(Number(e.target.value))}>{setup.gears.map((_, i) => <option key={i} value={i + 1}>{i + 1}{i === setup.gears.length - 1 ? ' — dernier' : ''}</option>)}</select></label>
-          <label>Régime à l'arrivée <span>tr/min</span><input type="number" min="0" max="10000" step="10" value={arrivalRpm} onChange={e => setArrivalRpm(number(e.target.value, 0))}/></label>
         </div>
         <div className="passage-entry">
           <div className="subheading"><h3>Mesures à chaque passage</h3><p>Recopie les temps cumulés, la vitesse et le régime affichés après la course.</p></div>
@@ -164,14 +163,15 @@ function App() {
             <label>Vitesse (km/h)<input type="text" inputMode="decimal" placeholder="71.7" value={passages[i]?.speed ?? ''} onChange={e => updatePassage(i, 'speed', e.target.value)}/></label>
             <label>Régime (tr/min)<input type="number" min="0" step="10" placeholder="6184" value={passages[i]?.rpm ?? ''} onChange={e => updatePassage(i, 'rpm', e.target.value)}/></label>
           </div>)}
+          <div className="passage-row arrival-row"><strong>🏁 Mile</strong><label>Temps cumulé (s)<input type="text" inputMode="decimal" placeholder="Ex. 24.85" value={arrival.time} onChange={e => setArrival(row => ({ ...row, time: e.target.value }))}/></label><label>Vitesse (km/h)<input type="text" inputMode="decimal" placeholder="Vitesse" value={arrival.speed} onChange={e => setArrival(row => ({ ...row, speed: e.target.value }))}/></label><label>Régime (tr/min)<input type="number" min="0" step="10" placeholder="Régime" value={arrival.rpm} onChange={e => setArrival(row => ({ ...row, rpm: e.target.value }))}/></label></div>
           <button className="secondary save-test" onClick={addRunTest}>＋ Ajouter cet essai à l'historique temporaire</button>
         </div>
         {tests.length > 0 && <div className="test-history">
           <div className="subheading"><h3>Historique temporaire ({tests.length} essai{tests.length > 1 ? 's' : ''})</h3><p>Conservé uniquement tant que cette page reste ouverte.</p></div>
           {tests.map((test, index) => <article className="test-card" key={test.id}>
             <div className="test-card-head"><strong>Essai {index + 1}</strong><span>{test.date}</span><button className="remove-test" onClick={() => removeRunTest(test.id)} aria-label={`Supprimer l'essai ${index + 1}`}>×</button></div>
-            <div className="test-summary"><span>RF <b>{test.setup.finalDrive.toFixed(3)}</b></span><span>ECU <b>{test.setup.limiter}</b></span><span>Coupure <b>{test.shiftCutMs} ms</b></span><span>Mile <b>{test.mileTime ? `${test.mileTime} s` : '—'}</b></span></div>
-            <p className="test-ratios">Rapports : {test.setup.gears.map(r => r.toFixed(3)).join(' · ')}</p><p className="test-ratios">Moteur : couple max {test.engine.maxTorque} Nm · puissance max {test.engine.maxPower} kW · point haut {test.engine.torqueHighRpm} tr/min · coupure {test.engine.shiftCutMs} ms · départ {test.startRpm || '—'} tr/min</p>
+            <div className="test-summary"><span>RF <b>{test.setup.finalDrive.toFixed(3)}</b></span><span>ECU <b>{test.setup.limiter}</b></span><span>Coupure <b>{test.shiftCutMs} ms</b></span><span>Mile <b>{test.arrival.time ? `${test.arrival.time} s` : '—'}</b></span></div>
+            <p className="test-ratios">Rapports : {test.setup.gears.map(r => r.toFixed(3)).join(' · ')}</p><p className="test-ratios">Arrivée au mile : {test.arrival.time || '—'} s · {test.arrival.speed || '—'} km/h · {test.arrival.rpm || '—'} tr/min</p><p className="test-ratios">Moteur : couple max {test.engine.maxTorque} Nm · puissance max {test.engine.maxPower} kW · point haut {test.engine.torqueHighRpm} tr/min · coupure {test.engine.shiftCutMs} ms · départ {test.startRpm || '—'} tr/min</p>
             <div className="test-passages">{test.passages.map((row, i) => row.time || row.speed || row.rpm ? <span key={i}>{i + 1}→{i + 2} : {row.time || '—'} s · {row.speed || '—'} km/h · {row.rpm || '—'} tr/min</span> : null)}</div>
           </article>)}
           <button className="secondary clear-tests" onClick={() => setTests([])}>Effacer tous les essais</button>
@@ -193,6 +193,7 @@ function App() {
         <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Comparez avant d'appliquer les réglages</p></div></div>
         <div className="result-cards"><div><small>RUPTEUR ACTUEL</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>COUPURE PAR PASSAGE</small><strong>{optimized.shiftCutMs} <i>ms</i></strong></div><div><small>RAPPORT FINAL CONSERVÉ</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
         <div className="compare"><div className="compare-head"><span>Rapport</span><span>Ratio</span><span>Passage conseillé</span><span>Après passage</span></div>{optimized.gears.map((g, i) => <div className="compare-row" key={i}><b>{i + 1}</b><span>{g.toFixed(3)}</span><strong>{i < optimized.shifts.length ? `${optimized.shifts[i].shiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</strong><span>{i < optimized.shifts.length ? `${optimized.shifts[i].afterShiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</span></div>)}</div>
+        {bestTest && <div className="empirical-result"><h3>Référence issue de tes essais</h3><p>Meilleur temps enregistré : <strong>{bestTest.arrival.time} s</strong> (essai du {bestTest.date}). {currentSetupMatchesBest ? 'La boîte actuelle correspond à ce meilleur essai.' : 'La boîte actuelle est différente du meilleur essai enregistré.'}</p><p>Réglages du meilleur essai : RF {bestTest.setup.finalDrive.toFixed(3)} · ECU {bestTest.setup.limiter} · {bestTest.setup.gears.length} rapports.</p><p>Les temps cumulés servent à calculer la durée passée dans chaque rapport, par différence entre deux passages successifs. Le meilleur essai devient la référence pour comparer les prochains réglages.</p></div>}
         <p className="hint">Analyse de couple aux roues relatif : le passage est proposé lorsque le rapport suivant devient compétitif. Chaque changement ajoute une coupure de {optimized.shiftCutMs} ms. Cette version ne calcule pas encore un temps exact sur 1 mile : il manque une mesure de référence pour calibrer la vitesse et les pertes du jeu.</p>
         <div className="result-actions"><button className="secondary" onClick={() => setOptimized(null)}>Fermer</button><button className="primary" onClick={applyOptimized}>Appliquer ces réglages</button></div>
       </section>}
