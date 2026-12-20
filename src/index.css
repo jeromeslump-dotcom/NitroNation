@@ -56,3 +56,13 @@
 .field-name b{flex:none}
 .power-group .field-name b{background:#72df75;color:#102012}
 @media(max-width:480px){.curve-legend{gap:7px 10px}.curve-legend span{font-size:8px}.curve-guide{padding:9px}}
+
+
+/* Matching illustrative power curve, using the in-game green. */
+.power-guide{border-color:#356b3b;background:#0d1712}
+.power-guide .curve-guide-heading{color:#8bea8e}
+.power-curve{fill:none;stroke:#72df75;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.power-point{fill:#72df75;stroke:#e4ffe5;stroke-width:1.5}
+.power-number circle{fill:#72df75;stroke:#171e29;stroke-width:2}
+.power-number text{fill:#102012;font:800 12px 'DM Sans';text-anchor:middle}
+.power-legend b{background:#72df75;color:#102012}
