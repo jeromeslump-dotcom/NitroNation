@@ -10,6 +10,7 @@ type RunTest = { id: number; date: string; setup: Setup; engine: typeof initialE
 function App() {
   const [engine, setEngine] = useState(initialEngine)
   const [setup, setSetup] = useState<Setup>(initialSetup)
+  const [gearInputs, setGearInputs] = useState<string[]>(initialSetup.gears.map(g => g.toFixed(3)))
   const [finalDriveInput, setFinalDriveInput] = useState(String(initialSetup.finalDrive))
   const [feedback, setFeedback] = useState<Feedback>('unknown')
   const [arrivalGear, setArrivalGear] = useState(6)
@@ -23,7 +24,23 @@ function App() {
   const ratioRows = useMemo(() => setup.gears.map((ratio, i) => ({
     gear: i + 1, ratio, nextRpm: i < setup.gears.length - 1 ? estimatePostShiftRpm(setup.limiter - 100, ratio, setup.gears[i + 1]) : null,
   })), [setup])
-  const updateGearCount = (count: number) => { setSetup(s => ({ ...s, gears: count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count) })); setPassages(rows => Array.from({ length: count - 1 }, (_, i) => rows[i] ?? { time: '', speed: '', rpm: '' })) }
+  const updateGearCount = (count: number) => {
+    setSetup(s => {
+      const gears = count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count)
+      setGearInputs(gears.map(g => g.toFixed(3)))
+      return { ...s, gears }
+    })
+    setPassages(rows => Array.from({ length: count - 1 }, (_, i) => rows[i] ?? { time: '', speed: '', rpm: '' }))
+  }
+  const commitGearInput = (index: number) => {
+    const parsed = number(gearInputs[index] ?? '', NaN)
+    if (!Number.isFinite(parsed) || parsed < 0.4 || parsed > 5) {
+      setGearInputs(values => values.map((value, i) => i === index ? setup.gears[i].toFixed(3) : value))
+      return
+    }
+    setSetup(s => ({ ...s, gears: s.gears.map((ratio, i) => i === index ? parsed : ratio) }))
+    setGearInputs(values => values.map((value, i) => i === index ? parsed.toFixed(3) : value))
+  }
   const updatePassage = (index: number, field: keyof PassageMeasure, value: string) => setPassages(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row))
   const addRunTest = () => {
     const mileTime = number(arrival.time, 0)
@@ -55,6 +72,7 @@ function App() {
   const applyOptimized = () => {
     if (!optimized) return
     setSetup({ gears: optimized.gears, finalDrive: optimized.finalDrive, limiter: optimized.limiter })
+    setGearInputs(optimized.gears.map(g => g.toFixed(3)))
     setFinalDriveInput(String(optimized.finalDrive))
     setOptimized(null)
   }
@@ -155,7 +173,7 @@ function App() {
           <label>Rapport final <span>RF</span><input type="text" inputMode="decimal" value={finalDriveInput} onChange={e => setFinalDriveInput(e.target.value)} onBlur={() => { const parsed = Number(finalDriveInput.trim().replace(',', '.')); if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 5) { setSetup(s => ({ ...s, finalDrive: parsed })); setFinalDriveInput(String(parsed)) } else { setFinalDriveInput(String(setup.finalDrive)) } }}/></label>
           <label className="wide">Rupteur actuel <span>tr/min</span><input type="number" min="6800" max="8160" step="10" value={setup.limiter} onChange={e => setSetup({ ...setup, limiter: number(e.target.value, 6800) })}/></label>
         </div>
-        <div className="gear-list">{setup.gears.map((g, i) => <label className="gear-row" key={i}><span className="gear-number">{i + 1}</span><span className="gear-label">Rapport {i + 1}</span><input aria-label={`Rapport ${i + 1}`} type="number" min="0.4" max="5" step="0.001" value={g} onChange={e => updateGear(i, number(e.target.value, 0.4))}/><small>{i === 0 ? 'DÉPART' : i === setup.gears.length - 1 ? 'FINAL' : 'RAPPORT'}</small></label>)}</div>
+        <div className="gear-list">{setup.gears.map((g, i) => <label className="gear-row" key={i}><span className="gear-number">{i + 1}</span><span className="gear-label">Rapport {i + 1}</span><input aria-label={`Rapport ${i + 1}`} type="text" inputMode="decimal" min="0.4" max="5" value={gearInputs[i] ?? g.toFixed(3)} onChange={e => setGearInputs(values => values.map((value, index) => index === i ? e.target.value : value))} onBlur={() => commitGearInput(i)}/><small>{i === 0 ? 'DÉPART' : i === setup.gears.length - 1 ? 'FINAL' : 'RAPPORT'}</small></label>)}</div>
       </section>
 
       <section className="panel">
