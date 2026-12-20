@@ -8,7 +8,8 @@ export type Engine = {
   torqueHigh: number
   powerLow: number
   maxPower: number
-  powerRpm: number
+  powerStart: number
+  powerEnd: number
   powerHighRpm: number
   powerHigh: number
   shiftCutMs: number
@@ -30,8 +31,9 @@ export function estimatedTorque(rpm: number, engine: Engine): number {
 
 export function estimatedPower(rpm: number, engine: Engine): number {
   if (rpm <= engine.torqueLowRpm) return engine.powerLow
-  if (rpm < engine.powerRpm) return lerp(engine.powerLow, engine.maxPower, (rpm - engine.torqueLowRpm) / (engine.powerRpm - engine.torqueLowRpm))
-  return lerp(engine.maxPower, engine.powerHigh, (rpm - engine.powerRpm) / (engine.powerHighRpm - engine.powerRpm))
+  if (rpm < engine.powerStart) return lerp(engine.powerLow, engine.maxPower, (rpm - engine.torqueLowRpm) / (engine.powerStart - engine.torqueLowRpm))
+  if (rpm <= engine.powerEnd) return engine.maxPower
+  return lerp(engine.maxPower, engine.powerHigh, (rpm - engine.powerEnd) / (engine.powerHighRpm - engine.powerEnd))
 }
 
 // Compare wheel-torque proxies at equal road speed. The next gear becomes
@@ -65,7 +67,7 @@ export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback,
   // ratios. We need measured run times to calibrate the full-mile model;
   // inventing mass, tyre radius or drag would create false precision.
   const limiter = clamp(setup.limiter, 6800, 8160)
-  const targetRpm = engine.powerRpm
+  const targetRpm = engine.powerStart
   const gears = [...setup.gears]
   const finalDrive = setup.finalDrive
   const shifts = gears.slice(0, -1).map((_, i) => {
