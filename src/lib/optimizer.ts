@@ -160,7 +160,11 @@ export function optimizeSetup(
     ? theoreticalDrop
     : clamp(theoreticalDrop * 0.65 + clamp(empiricalDrop, 0.62, 0.90) * 0.35, 0.62, 0.90)
   for (let i = 1; i < suggestedGears.length; i++) {
-    suggestedGears[i] = round3(suggestedGears[i - 1] * targetDrop)
+    const currentDrop = base.gears[i] / base.gears[i - 1]
+    // Blend the theoretical target with the proven spacing instead of
+    // radically rebuilding the whole gearbox from one race.
+    const adjustedDrop = clamp(currentDrop * 0.65 + targetDrop * 0.35, 0.55, 0.95)
+    suggestedGears[i] = round3(suggestedGears[i - 1] * adjustedDrop)
   }
 
   // First-gear feedback only changes the launch ratio, not the whole box.
