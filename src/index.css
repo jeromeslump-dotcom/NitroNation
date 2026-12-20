@@ -66,3 +66,9 @@
 .power-number circle{fill:#72df75;stroke:#171e29;stroke-width:2}
 .power-number text{fill:#102012;font:800 12px 'DM Sans';text-anchor:middle}
 .power-legend b{background:#72df75;color:#102012}
+
+/* Green styling for power-curve point rows, matching the torque layout. */
+.power-point-row label.unit-kw span{color:#72df75!important}
+.power-point-row label.unit-kw input{color:#8bea8e;border-color:#356b3b}
+.power-point-row label.unit-kw input:focus{border-color:#72df75}
+.power-point-row .field-name b{background:#72df75;color:#102012}
