@@ -174,7 +174,11 @@ export function optimizeSetup(
 
   let finalDrive = base.finalDrive
   let arrivalTargetRpm = sweetRpm
-  if (arrivalRpm > 0 && arrivalGear >= 1 && arrivalGear <= base.gears.length) {
+  const baseMatchesCurrent = base.gears.length === setup.gears.length
+    && base.gears.every((ratio, i) => Math.abs(ratio - setup.gears[i]) < 0.0005)
+    && Math.abs(base.finalDrive - setup.finalDrive) < 0.0005
+    && base.limiter === setup.limiter
+  if (baseMatchesCurrent && arrivalRpm > 0 && arrivalGear >= 1 && arrivalGear <= base.gears.length) {
     // A first measurement is only a calibration point. Limit the first
     // correction to 4% so one run cannot produce a drastic final-drive jump.
     const correction = clamp(arrivalTargetRpm / arrivalRpm, 0.96, 1.04)
