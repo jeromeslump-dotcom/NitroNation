@@ -130,7 +130,22 @@ export function optimizeSetup(
   // player's launch reference; adapt the remaining gears progressively.
   const suggestedGears = [...base.gears]
   const shiftCeiling = Math.min(limiter - 100, engine.torqueHighRpm)
-  const targetDrop = clamp(sweetRpm / shiftCeiling, 0.62, 0.90)
+  const theoreticalDrop = clamp(sweetRpm / shiftCeiling, 0.62, 0.90)
+  // Measured post-shift RPMs are valuable feedback: they show how much
+  // engine speed the real game actually drops between gears.
+  const measuredDrops = comparable.flatMap(test =>
+    test.passages
+      .map(row => Number(row.rpm.replace(',', '.')))
+      .filter(rpm => rpm > 0 && rpm < test.setup.limiter)
+      .map(rpm => rpm / test.setup.limiter),
+  ).sort((a, b) => a - b)
+  const middle = Math.floor(measuredDrops.length / 2)
+  const empiricalDrop = measuredDrops.length
+    ? (measuredDrops.length % 2 ? measuredDrops[middle] : (measuredDrops[middle - 1] + measuredDrops[middle]) / 2)
+    : null
+  const targetDrop = empiricalDrop === null
+    ? theoreticalDrop
+    : clamp(theoreticalDrop * 0.65 + clamp(empiricalDrop, 0.62, 0.90) * 0.35, 0.62, 0.90)
   for (let i = 1; i < suggestedGears.length; i++) {
     suggestedGears[i] = round3(suggestedGears[i - 1] * targetDrop)
   }
@@ -178,7 +193,7 @@ export function optimizeSetup(
     arrivalGear,
     arrivalRpm,
     arrivalTime,
-    empiricalTests: comparable.length,
+    empiricalTests: comparable.length,\n    measuredPassages: measuredDrops.length,\n    empiricalDrop,
     bestMeasuredTime: bestMeasured ? Number(bestMeasured.arrival.time.replace(',', '.')) : null,
     basedOnBestTest: Boolean(bestMeasured),
     estimatedOnly: true,
