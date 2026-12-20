@@ -59,7 +59,6 @@ function App() {
   const removeRunTest = (id: number) => setTests(items => items.filter(test => test.id !== id))
   const bestTest = tests.filter(test => number(test.arrival.time, 0) > 0).sort((a, b) => number(a.arrival.time, Infinity) - number(b.arrival.time, Infinity))[0]
   const currentSetupMatchesBest = bestTest && bestTest.setup.gears.length === setup.gears.length && bestTest.setup.gears.every((ratio, i) => Math.abs(ratio - setup.gears[i]) < 0.0005) && Math.abs(bestTest.setup.finalDrive - setup.finalDrive) < 0.0005 && bestTest.setup.limiter === setup.limiter
-  const updateGear = (index: number, value: number) => setSetup(s => ({ ...s, gears: s.gears.map((g, i) => i === index ? value : g) }))
   const runOptimization = () => {
     setOptimized(null)
     setOptimizationError(null)
