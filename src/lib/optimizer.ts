@@ -133,12 +133,25 @@ export function optimizeSetup(
   const theoreticalDrop = clamp(sweetRpm / shiftCeiling, 0.62, 0.90)
   // Measured post-shift RPMs are valuable feedback: they show how much
   // engine speed the real game actually drops between gears.
-  const measuredDrops = comparable.flatMap(test =>
-    test.passages
-      .map(row => Number(row.rpm.replace(',', '.')))
-      .filter(rpm => rpm > 0 && rpm < test.setup.limiter)
-      .map(rpm => rpm / test.setup.limiter),
-  ).sort((a, b) => a - b)
+  const measuredDrops = comparable.flatMap(test => {
+    const events = [...test.passages, test.arrival].map(row => ({
+      time: Number(row.time.replace(',', '.')),
+      speed: Number(row.speed.replace(',', '.')),
+      rpm: Number(row.rpm.replace(',', '.')),
+    }))
+    const drops: number[] = []
+    for (let i = 1; i < events.length; i++) {
+      const previous = events[i - 1]
+      const current = events[i]
+      if (previous.time > 0 && current.time > previous.time && previous.speed > 0 && current.speed > 0 && previous.rpm > 0 && current.rpm > 0) {
+        // RPM / road-speed is proportional to the engaged gear ratio.
+        // Comparing consecutive measured passages cancels wheel diameter
+        // and gives the real ratio spacing without needing vehicle mass.
+        drops.push((current.rpm / current.speed) / (previous.rpm / previous.speed))
+      }
+    }
+    return drops.filter(drop => drop >= 0.4 && drop <= 1)
+  }).sort((a, b) => a - b)
   const middle = Math.floor(measuredDrops.length / 2)
   const empiricalDrop = measuredDrops.length
     ? (measuredDrops.length % 2 ? measuredDrops[middle] : (measuredDrops[middle - 1] + measuredDrops[middle]) / 2)
