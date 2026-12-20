@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { estimatePostShiftRpm, optimizeSetup, type Feedback, type Setup } from './lib/optimizer'
 
 const initialSetup: Setup = { gears: [3.10, 2.25, 1.72, 1.38, 1.16, 1.00], finalDrive: 3.20, limiter: 7600 }
-const number = (v: string, fallback: number) => Number.isFinite(Number(v)) ? Number(v) : fallback
+const number = (v: string, fallback: number) => { const parsed = Number(v.trim().replace(',', '.')); return Number.isFinite(parsed) ? parsed : fallback }
 
 function App() {
   const [engine, setEngine] = useState({ torqueLowRpm: 2000, torqueLow: 1000, maxTorque: 2000, torqueStart: 4500, torqueEnd: 6000, torqueHighRpm: 6900, torqueHigh: 1750, powerLow: 250, maxPower: 1300, powerStart: 6000, powerEnd: 6000, powerHighRpm: 6900, powerHigh: 1200, shiftCutMs: 259 })
@@ -61,11 +61,11 @@ function App() {
             </div>
             <div className="torque-point-rows">
               <div className="torque-point-row">
-                <label className="unit-nm"><span className="field-name"><b>1</b> Couple au point bas</span><span>Nm</span><input type="number" min="1" value={engine.torqueLow} onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label>
+                <label className="unit-nm"><span className="field-name"><b>1</b> Couple au point bas</span><span>Nm</span><input type="number" min="1" value={engine.torqueLow} step="any" onChange={e => setEngine({ ...engine, torqueLow: number(e.target.value, 1) })}/></label>
                 <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
               </div>
               <div className="torque-point-row">
-                <label className="unit-nm"><span className="field-name"><b>2</b> Couple maximal</span><span>Nm</span><input type="number" min="1" value={engine.maxTorque} onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
+                <label className="unit-nm"><span className="field-name"><b>2</b> Couple maximal</span><span>Nm</span><input type="number" min="1" value={engine.maxTorque} step="any" onChange={e => setEngine({ ...engine, maxTorque: number(e.target.value, 1) })}/></label>
               </div>
               <div className="torque-point-row">
                 <label><span className="field-name"><b>3</b> Début du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueStart} onChange={e => setEngine({ ...engine, torqueStart: number(e.target.value, 1000) })}/></label>
@@ -73,7 +73,7 @@ function App() {
               </div>
               <div className="torque-point-row">
                 <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.torqueHighRpm} onChange={e => setEngine({ ...engine, torqueHighRpm: number(e.target.value, 1000) })}/></label>
-                <label className="unit-nm"><span className="field-name"><b>4</b> Couple après la chute</span><span>Nm</span><input type="number" min="1" value={engine.torqueHigh} onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
+                <label className="unit-nm"><span className="field-name"><b>4</b> Couple après la chute</span><span>Nm</span><input type="number" min="1" value={engine.torqueHigh} step="any" onChange={e => setEngine({ ...engine, torqueHigh: number(e.target.value, 1) })}/></label>
               </div>
             </div>
           </div>
@@ -96,11 +96,11 @@ function App() {
             </div>
             <div className="torque-point-rows power-point-rows">
               <div className="torque-point-row power-point-row">
-                <label className="unit-kw"><span className="field-name"><b>1</b> Puissance au point bas</span><span>kW</span><input type="number" min="1" value={engine.powerLow} onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
+                <label className="unit-kw"><span className="field-name"><b>1</b> Puissance au point bas</span><span>kW</span><input type="number" min="1" value={engine.powerLow} step="any" onChange={e => setEngine({ ...engine, powerLow: number(e.target.value, 1) })}/></label>
                 <label><span className="field-name"><b>1</b> Régime du point bas</span><span>tr/min</span><input type="number" min="500" step="100" value={engine.torqueLowRpm} onChange={e => setEngine({ ...engine, torqueLowRpm: number(e.target.value, 500) })}/></label>
               </div>
               <div className="torque-point-row power-point-row">
-                <label className="unit-kw"><span className="field-name"><b>2</b> Puissance maximale</span><span>kW</span><input type="number" min="1" value={engine.maxPower} onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
+                <label className="unit-kw"><span className="field-name"><b>2</b> Puissance maximale</span><span>kW</span><input type="number" min="1" value={engine.maxPower} step="any" onChange={e => setEngine({ ...engine, maxPower: number(e.target.value, 1) })}/></label>
               </div>
               <div className="torque-point-row power-point-row">
                 <label><span className="field-name"><b>3</b> Début du plateau</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerStart} onChange={e => setEngine({ ...engine, powerStart: number(e.target.value, 1000) })}/></label>
@@ -108,7 +108,7 @@ function App() {
               </div>
               <div className="torque-point-row power-point-row">
                 <label><span className="field-name"><b>4</b> Régime du point haut</span><span>tr/min</span><input type="number" min="1000" step="100" value={engine.powerHighRpm} onChange={e => setEngine({ ...engine, powerHighRpm: number(e.target.value, 1000) })}/></label>
-                <label className="unit-kw"><span className="field-name"><b>4</b> Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
+                <label className="unit-kw"><span className="field-name"><b>4</b> Puissance après la chute</span><span>kW</span><input type="number" min="1" value={engine.powerHigh} step="any" onChange={e => setEngine({ ...engine, powerHigh: number(e.target.value, 1) })}/></label>
               </div>
             </div>
           </div>
