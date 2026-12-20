@@ -26,9 +26,18 @@ function App() {
   const updateGearCount = (count: number) => { setSetup(s => ({ ...s, gears: count > s.gears.length ? [...s.gears, ...Array.from({ length: count - s.gears.length }, (_, i) => Number((0.92 - i * 0.06).toFixed(3)))] : s.gears.slice(0, count) })); setPassages(rows => Array.from({ length: count - 1 }, (_, i) => rows[i] ?? { time: '', speed: '', rpm: '' })) }
   const updatePassage = (index: number, field: keyof PassageMeasure, value: string) => setPassages(rows => rows.map((row, i) => i === index ? { ...row, [field]: value } : row))
   const addRunTest = () => {
-    if (!arrival.time.trim() && !passages.some(row => row.time.trim())) { setOptimizationError('Saisissez au moins un temps cumulé, notamment celui de l’arrivée au mile.'); return }
+    const mileTime = number(arrival.time, 0)
+    if (mileTime <= 0) { setOptimizationError('Saisissez le temps cumulé à l’arrivée au mile pour que le calculateur puisse comparer les essais.'); return }
     const test: RunTest = { id: Date.now(), date: new Date().toLocaleTimeString('fr-FR'), setup: { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter: setup.limiter }, engine: { ...engine }, shiftCutMs: engine.shiftCutMs, startRpm, passages: passages.map(row => ({ ...row })), arrival: { ...arrival }, arrivalGear }
-    setTests(items => [...items, test]); setOptimizationError(null)
+    const nextTests = [...tests, test]
+    setTests(nextTests)
+    setOptimizationError(null)
+    try {
+      setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, number(arrival.rpm, 0), mileTime, nextTests))
+    } catch (error) {
+      setOptimized(null)
+      setOptimizationError(error instanceof Error ? error.message : 'Impossible de calculer une proposition cohérente.')
+    }
   }
   const removeRunTest = (id: number) => setTests(items => items.filter(test => test.id !== id))
   const bestTest = tests.filter(test => number(test.arrival.time, 0) > 0).sort((a, b) => number(a.arrival.time, Infinity) - number(b.arrival.time, Infinity))[0]
@@ -38,7 +47,7 @@ function App() {
     setOptimized(null)
     setOptimizationError(null)
     try {
-      setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, arrivalRpm))
+      setOptimized(optimizeSetup(setup, fullEngine, feedback, arrivalGear, number(arrival.rpm, 0), number(arrival.time, 0), tests))
     } catch (error) {
       setOptimizationError(error instanceof Error ? error.message : 'Impossible de calculer une proposition cohérente.')
     }
@@ -136,7 +145,7 @@ function App() {
             </div>
           </div>
         </div>
-        <p className="hint">Courbes interpolées entre les points saisis. La coupure de changement est une caractéristique fixe de la voiture. Les rapports sont conservés pendant ce premier test : le calculateur analyse les passages sans inventer le poids ni le diamètre des roues.</p>
+        <p className="hint">Courbes interpolées entre les points saisis. La coupure de changement est une caractéristique fixe de la voiture. Les premiers réglages sont calculés dès le premier retour de course. Les essais suivants servent à calibrer les propositions.</p>
       </section>
 
       <section className="panel">
@@ -164,7 +173,7 @@ function App() {
             <label>Régime (tr/min)<input type="number" min="0" step="10" placeholder="6184" value={passages[i]?.rpm ?? ''} onChange={e => updatePassage(i, 'rpm', e.target.value)}/></label>
           </div>)}
           <div className="passage-row arrival-row"><strong>🏁 Mile</strong><label>Temps cumulé (s)<input type="text" inputMode="decimal" placeholder="Ex. 24.85" value={arrival.time} onChange={e => setArrival(row => ({ ...row, time: e.target.value }))}/></label><label>Vitesse (km/h)<input type="text" inputMode="decimal" placeholder="Vitesse" value={arrival.speed} onChange={e => setArrival(row => ({ ...row, speed: e.target.value }))}/></label><label>Régime (tr/min)<input type="number" min="0" step="10" placeholder="Régime" value={arrival.rpm} onChange={e => setArrival(row => ({ ...row, rpm: e.target.value }))}/></label></div>
-          <button className="secondary save-test" onClick={addRunTest}>＋ Ajouter cet essai à l'historique temporaire</button>
+          <button className="secondary save-test" onClick={addRunTest}>＋ Enregistrer l’essai et calculer une amélioration</button>
         </div>
         {tests.length > 0 && <div className="test-history">
           <div className="subheading"><h3>Historique temporaire ({tests.length} essai{tests.length > 1 ? 's' : ''})</h3><p>Conservé uniquement tant que cette page reste ouverte.</p></div>
@@ -186,16 +195,16 @@ function App() {
 
       <section className="panel"><div className="section-title"><span className="step">04</span><div><h2>Objectifs de l’optimiseur</h2><p>Le meilleur compromis pour le temps sur 1 mile</p></div></div><div className="hint"><p>L’optimiseur devra arbitrer entre trois éléments :</p><ul><li>Changer au bon moment pour conserver une bonne accélération.</li><li>Rester plus longtemps sur un rapport lorsque le gain d’accélération ne compense pas la coupure du changement de vitesse.</li><li>Éviter les régimes qui provoquent une casse moteur, en tenant compte des cycles de rupteur supportés.</li></ul><p>Le temps de coupure est propre à chaque voiture : par exemple 87,2 ms sur la Chiron et 350 ms sur la Clio. Les observations de casse à 6 900, 7 000, 7 100 et 7 200 tr/min serviront de première base au modèle de protection moteur.</p></div></section>
 
-      <section className="action-panel"><div><strong>Prêt à comparer ?</strong><p>L'optimisation est une proposition de départ à valider en jeu.</p></div><button className="primary" onClick={runOptimization}>Optimiser la transmission <span>→</span></button></section>
+      <section className="action-panel"><div><strong>Prêt à comparer ?</strong><p>Enregistrez le temps au mile : une proposition est calculée dès le premier essai.</p></div><button className="primary" onClick={runOptimization}>Optimiser la transmission <span>→</span></button></section>
 
       {optimizationError && <section className="panel results"><div className="section-title"><span className="step">!</span><div><h2>Calcul interrompu</h2><p>Aucun réglage incohérent ne sera proposé.</p></div></div><p className="hint">{optimizationError}</p><div className="result-actions"><button className="secondary" onClick={() => setOptimizationError(null)}>Fermer</button></div></section>}
 
       {optimized && <section className="panel results">
-        <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Comparez avant d'appliquer les réglages</p></div></div>
-        <div className="result-cards"><div><small>RUPTEUR ACTUEL</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>COUPURE PAR PASSAGE</small><strong>{optimized.shiftCutMs} <i>ms</i></strong></div><div><small>RAPPORT FINAL CONSERVÉ</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
+        <div className="section-title"><span className="step">04</span><div><h2>Proposition optimisée</h2><p>Proposition calculée avec le moteur, la boîte et les essais disponibles</p></div></div>
+        <div className="result-cards"><div><small>RUPTEUR ACTUEL</small><strong>{optimized.limiter.toLocaleString('fr-FR')} <i>tr/min</i></strong></div><div><small>COUPURE PAR PASSAGE</small><strong>{optimized.shiftCutMs} <i>ms</i></strong></div><div><small>RAPPORT FINAL PROPOSÉ</small><strong>{optimized.finalDrive.toFixed(3)}</strong></div></div>
         <div className="compare"><div className="compare-head"><span>Rapport</span><span>Ratio</span><span>Passage conseillé</span><span>Après passage</span></div>{optimized.gears.map((g, i) => <div className="compare-row" key={i}><b>{i + 1}</b><span>{g.toFixed(3)}</span><strong>{i < optimized.shifts.length ? `${optimized.shifts[i].shiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</strong><span>{i < optimized.shifts.length ? `${optimized.shifts[i].afterShiftRpm.toLocaleString('fr-FR')} tr/min` : '—'}</span></div>)}</div>
-        {bestTest && <div className="empirical-result"><h3>Référence issue de tes essais</h3><p>Meilleur temps enregistré : <strong>{bestTest.arrival.time} s</strong> (essai du {bestTest.date}). {currentSetupMatchesBest ? 'La boîte actuelle correspond à ce meilleur essai.' : 'La boîte actuelle est différente du meilleur essai enregistré.'}</p><p>Réglages du meilleur essai : RF {bestTest.setup.finalDrive.toFixed(3)} · ECU {bestTest.setup.limiter} · {bestTest.setup.gears.length} rapports.</p><p>Les temps cumulés servent à calculer la durée passée dans chaque rapport, par différence entre deux passages successifs. Le meilleur essai devient la référence pour comparer les prochains réglages.</p></div>}
-        <p className="hint">Analyse de couple aux roues relatif : le passage est proposé lorsque le rapport suivant devient compétitif. Chaque changement ajoute une coupure de {optimized.shiftCutMs} ms. Cette version ne calcule pas encore un temps exact sur 1 mile : il manque une mesure de référence pour calibrer la vitesse et les pertes du jeu.</p>
+        {bestTest && <div className="empirical-result"><h3>Référence issue de tes essais</h3><p>Meilleur temps enregistré : <strong>{bestTest.arrival.time} s</strong> (essai du {bestTest.date}). {currentSetupMatchesBest ? 'La boîte actuelle correspond à ce meilleur essai.' : 'La boîte actuelle est différente du meilleur essai enregistré.'}</p><p>Réglages du meilleur essai : RF {bestTest.setup.finalDrive.toFixed(3)} · ECU {bestTest.setup.limiter} · {bestTest.setup.gears.length} rapports.</p><p>Les temps cumulés et les régimes enregistrés servent de données réelles de calibration. Le meilleur essai comparable devient le point de départ empirique des propositions suivantes.</p></div>}
+        <p className="hint">La proposition combine l’étagement calculé à partir des courbes moteur, le retour de départ, le régime d’arrivée et le meilleur essai comparable ({optimized.empiricalTests} essai(s) exploitable(s)). {optimized.basedOnBestTest ? 'Les réglages du meilleur essai servent de référence empirique.' : 'Il s’agit de la première calibration : le prochain essai permettra de confronter cette proposition au résultat réel.'} Le temps exact sur 1 mile n’est pas simulé : sans poids, diamètre de roue ni modèle de résistance du jeu, le calculateur ne prétend pas prédire un chrono.</p>
         <div className="result-actions"><button className="secondary" onClick={() => setOptimized(null)}>Fermer</button><button className="primary" onClick={applyOptimized}>Appliquer ces réglages</button></div>
       </section>}
     </div>
