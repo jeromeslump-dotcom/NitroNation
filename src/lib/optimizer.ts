@@ -81,7 +81,7 @@ export function optimizeSetup(setup: Setup, engine: Engine, _feedback: Feedback,
       cutMs: engine.shiftCutMs,
     }
   })
-  return { gears, finalDrive, limiter, shifts, targetRpm, shiftCutMs: engine.shiftCutMs, feedback, arrivalGear, arrivalRpm }
+  return { gears, finalDrive, limiter, shifts, targetRpm, shiftCutMs: engine.shiftCutMs, feedback: _feedback, arrivalGear: _arrivalGear, arrivalRpm: _arrivalRpm }
 }
 
 export function estimatePostShiftRpm(rpm: number, from: number, to: number) {
