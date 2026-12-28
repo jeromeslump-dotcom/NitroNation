@@ -73,6 +73,8 @@ export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulatio
     'Modèle longitudinal théorique : force moteur calculée avec le couple, limitée aussi par la puissance disponible.',
     'La masse et le diamètre des roues sont utilisés directement. La courbe de puissance reste indépendante de la courbe de couple.',
     'La coupure est modélisée sans force motrice ; faute de résistance connue, la vitesse est supposée constante pendant la coupure.',
+    'Le passage est déclenché au croisement des efforts calculés ; si les courbes ne montrent aucun croisement exploitable, le modèle passe 50 tr/min sous la limite disponible.',
+    'La durée de coupure est intégrée au temps et à la distance parcourue pendant chaque passage, mais elle ne déplace pas encore le régime de passage optimal.',
     'La valeur d’adhérence est enregistrée, mais son échelle de jeu n’est pas convertissable en coefficient de friction sans formule connue : aucune limite de traction inventée ne lui est appliquée.',
     'Traînée aérodynamique et résistance au roulement absentes : la simulation est idéale. Le coefficient unique corrige le temps final, pas la position des passages ni les vitesses.'
   ];
