@@ -96,7 +96,13 @@ export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulatio
       continue;
     }
     let force:number|null;
-    if(gearIndex===d.n-1&&rpm>=maxCurveRpm){\n      const topSpeed=maxCurveRpm*circumference/(60*ratio);\n      speed=Math.min(speed,topSpeed);\n      force=0;\n    } else {\n      force=forceAt(rpm,d.gears[gearIndex],speed,d,radius);\n    }\n    if(force===null)throw new Error(`Courbe moteur insuffisante à ${Math.round(rpm)} tr/min : aucune extrapolation n'est faite.`);\n    const acceleration=force/d.mass;\n    const nextSpeed=speed+acceleration*dt;
+    if(gearIndex===d.n-1&&rpm>=maxCurveRpm){
+      const topSpeed=maxCurveRpm*circumference/(60*ratio);
+      speed=Math.min(speed,topSpeed);
+      force=0;
+    } else {
+      force=forceAt(rpm,d.gears[gearIndex],speed,d,radius);
+    }\n    if(force===null)throw new Error(`Courbe moteur insuffisante à ${Math.round(rpm)} tr/min : aucune extrapolation n'est faite.`);\n    const acceleration=force/d.mass;\n    const nextSpeed=speed+acceleration*dt;
     const nextDistance=distance+(speed+nextSpeed)*0.5*dt;
     if(nextDistance>=MILE_M){
       const fraction=(MILE_M-distance)/Math.max(1e-9,nextDistance-distance);
