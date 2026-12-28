@@ -21,6 +21,11 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   const { rows, best, latest } = data;
   const delta = best && latest ? Number(latest.final_time_s) - Number(best.final_time_s) : null;
   const snapshot = best?.car_snapshot;
+  const currentRatios = Array.isArray(car.ratios) ? car.ratios.slice(0, car.gears_count) : [];
+  const bestRatios = Array.isArray(snapshot?.ratios) ? snapshot.ratios.slice(0, Number(snapshot?.gears_count ?? 0) || snapshot.ratios.length) : [];
+  const sameRatios = currentRatios.length === bestRatios.length && currentRatios.every((value, index) => Math.abs(Number(value) - Number(bestRatios[index])) < 0.0005);
+  const sameFinalDrive = car.final_drive != null && snapshot?.final_drive != null && Math.abs(Number(car.final_drive) - Number(snapshot.final_drive)) < 0.0005;
+  const setupMatchesBest = sameRatios && sameFinalDrive && car.gears_count === Number(snapshot?.gears_count ?? car.gears_count);
   const ratios = Array.isArray(snapshot?.ratios) ? snapshot.ratios : [];
   const gearCount = Number(snapshot?.gears_count ?? 0);
   const shifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
@@ -87,17 +92,17 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs min-w-[760px]">
               <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps au passage</th><th>Vitesse</th><th>Régime</th><th>RF</th><th>Rapport</th>
+                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps de course au passage</th><th>Vitesse</th><th>Régime</th><th>RF</th><th>Rapport</th>
               </tr></thead>
               <tbody>{entries.map(({run, shift}) => {
                 const runSnapshot = run.car_snapshot;
                 const runRatios = Array.isArray(runSnapshot?.ratios) ? runSnapshot.ratios : [];
                 const ratioFrom = runRatios[gear - 1];
                 const ratioTo = runRatios[gear];
-                const isFastest = minTime != null && Number(shift.time_s) === minTime;
+        
                 return <tr key={run.id} className="border-b border-zinc-800/50 last:border-0">
                   <td className="px-3 py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-zinc-500 mt-0.5">{dateLabel(run.created_at)} · {fmt(run.final_time_s)} s au mile</span></td>
-                  <td className={`font-mono ${isFastest ? 'text-emerald-400 font-semibold' : ''}`}>{fmt(shift.time_s, 2)} s{isFastest ? ' · plus tôt' : ''}</td>
+                  <td className={`font-mono ${isFastest ? 'text-emerald-400 font-semibold' : ''}`}>{fmt(shift.time_s, 2)} s</td>
                   <td className="font-mono">{fmt(shift.speed_kmh, 1)} km/h</td>
                   <td className="font-mono">{shift.rpm == null ? '—' : `${fmt(shift.rpm, 0)} tr/min`}</td>
                   <td className="font-mono">{fmt(runSnapshot?.final_drive ?? null)}</td>
@@ -108,7 +113,29 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           </div>
         </div>;
       })}
-      <p className="text-xs text-zinc-500">« Temps au passage » correspond au temps de course affiché lors du changement de rapport, pas à la durée de coupure. Le relevé le plus tôt n’est pas automatiquement le meilleur : compare aussi la vitesse, le régime et le temps final au mile. Les réglages RF et rapports sont affichés pour éviter de mélanger des configurations différentes.</p>
+      <p className="text-xs text-zinc-500">Le temps indiqué est simplement le chronomètre total depuis le départ au moment du passage. Ce n’est pas la durée de coupure. Compare les mesures avec le temps final au mile et les réglages de chaque run.</p>
+    </section>
+
+    <section className={panel + " space-y-4"}>
+      <div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-emerald-400"/><h3 className="font-semibold">Amélioration proposée</h3></div>
+      {!best ? <p className="text-sm text-zinc-500">Enregistre au moins un run valide pour obtenir une première référence de réglage.</p> : !snapshot ? <p className="text-sm text-zinc-500">Le meilleur run ne contient pas d’instantané de réglage. Enregistre un nouveau run pour obtenir une proposition fiable.</p> : <>
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-2">
+          <p className="text-sm font-semibold text-emerald-300">Réglage de référence : celui de ton meilleur temps</p>
+          <p className="text-sm text-zinc-300">Le meilleur résultat enregistré est <strong>{fmt(best.final_time_s)} s</strong> au mile ({best.label || 'Run sans nom'}). Plutôt que d’inventer des valeurs, la proposition reprend les réglages réellement utilisés sur ce run pour servir de base à tes prochains essais.</p>
+          <p className="text-xs text-zinc-400">{setupMatchesBest ? "La fiche voiture actuelle correspond déjà à ce réglage de référence." : "La fiche voiture actuelle diffère du réglage qui a produit ton record : tu peux reprendre les valeurs ci-dessous comme base de comparaison."}</p>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          <Value label="Rapport final conseillé (RF)" value={snapshot.final_drive == null ? 'Non renseigné' : fmt(snapshot.final_drive)}/>
+          <Value label="Nombre de rapports" value={String(snapshot.gears_count ?? bestRatios.length || '—')}/>
+          <Value label="Temps de coupure mesuré/configuré" value={snapshot.shift_time_ms == null ? 'Non renseigné' : `${fmt(snapshot.shift_time_ms,0)} ms`}/>
+          <Value label="Régime max ECU" value={snapshot.max_ecu_rpm == null ? 'Non renseigné' : `${fmt(snapshot.max_ecu_rpm,0)} tr/min`}/>
+        </div>
+        {bestRatios.length > 0 && <div><p className="text-xs text-zinc-500 mb-2">Rapports de boîte à reprendre comme référence</p><div className="flex flex-wrap gap-2">{bestRatios.map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
+        <div className="rounded-lg bg-zinc-800/50 p-3 text-xs text-zinc-400 space-y-1">
+          <p><strong className="text-zinc-200">Prochain essai conseillé :</strong> pars de cette configuration de référence et ne change qu’un seul paramètre à la fois (RF ou un rapport). Enregistre ensuite le run pour mesurer si le temps au mile s’améliore.</p>
+          <p>Cette proposition est fondée sur tes résultats réels. Elle ne prétend pas calculer un nouveau rapport optimal tant que les essais comparables ne permettent pas de le justifier.</p>
+        </div>
+      </>}
     </section>
 
     <section className={panel + " space-y-3"}>
