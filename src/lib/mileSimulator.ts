@@ -76,31 +76,41 @@ export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{ge
   if(shifts.length<2)throw new Error('Il faut au moins deux mesures de passage dans le run pour comparer les accélérations (la première portion du départ est volontairement exclue).');
   const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
   const cutS=Math.max(0,Number(car.shift_time_ms)||0)/1000;
-  let numerator=0,denominator=0,measuredSum=0,theoreticalSum=0,count=0;
+  let theoreticalTimeTotal=0,realTimeTotal=0,deltaSpeedTotal=0,count=0;
   for(let i=1;i<shifts.length;i++){
     const previous=shifts[i-1],current=shifts[i];
     const elapsed=Number(current.time_s)-Number(previous.time_s)-cutS;
-    const deltaSpeed=(Number(current.speed_kmh)-Number(previous.speed_kmh))/3.6;
+    const startSpeed=Number(previous.speed_kmh)/3.6;
+    const endSpeed=Number(current.speed_kmh)/3.6;
+    const deltaSpeed=endSpeed-startSpeed;
     const gearIndex=Number(previous.gear); // after a 1→2 shift, the interval is spent in 2nd gear
     if(elapsed<=0.05||deltaSpeed<=0||!Number.isInteger(gearIndex)||gearIndex<1||gearIndex>=d.n)continue;
-    const speed=((Number(previous.speed_kmh)+Number(current.speed_kmh))/2)/3.6;
     const ratio=d.gears[gearIndex];
-    const rpm=rpmAtSpeed(speed,d.rf*ratio,circumference);
-    const force=forceAt(rpm,ratio,speed,d,radius);
-    if(force===null)continue;
-    const theoretical=force/d.mass;
-    const measured=deltaSpeed/elapsed;
-    if(!finite(theoretical)||theoretical<=0||!finite(measured)||measured<=0)continue;
-    numerator+=theoretical*measured;
-    denominator+=theoretical*theoretical;
-    measuredSum+=measured;
-    theoreticalSum+=theoretical;
+    const slices=40,deltaPerSlice=deltaSpeed/slices;
+    let intervalTheoreticalTime=0,validInterval=true;
+    for(let j=0;j<slices;j++){
+      const speed=startSpeed+(j+0.5)*deltaPerSlice;
+      const rpm=rpmAtSpeed(speed,d.rf*ratio,circumference);
+      const force=forceAt(rpm,ratio,speed,d,radius);
+      if(force===null){validInterval=false;break;}
+      const acceleration=force/d.mass;
+      if(!finite(acceleration)||acceleration<=0){validInterval=false;break;}
+      intervalTheoreticalTime+=deltaPerSlice/acceleration;
+    }
+    if(!validInterval||!finite(intervalTheoreticalTime)||intervalTheoreticalTime<=0)continue;
+    theoreticalTimeTotal+=intervalTheoreticalTime;
+    realTimeTotal+=elapsed;
+    deltaSpeedTotal+=deltaSpeed;
     count++;
   }
-  if(count===0||denominator<=0)throw new Error('Les passages du run ne permettent pas de calculer un coefficient fiable. Vérifie les temps, vitesses et courbes moteur.');
-  const coefficient=numerator/denominator;
+  if(count===0||theoreticalTimeTotal<=0||realTimeTotal<=0)throw new Error('Les passages du run ne permettent pas de calculer un coefficient fiable. Vérifie les temps, vitesses et courbes moteur.');
+  // With acceleration multiplied by C, the theoretical time to cover the
+  // same speed intervals becomes T_theoretical / C. Match it to real time.
+  const coefficient=theoreticalTimeTotal/realTimeTotal;
   if(!finite(coefficient)||coefficient<=0)throw new Error('Le coefficient d’accélération calculé est invalide.');
-  return {coefficient,intervals:count,measuredMean:measuredSum/count,theoreticalMean:theoreticalSum/count};
+  const measuredMean=deltaSpeedTotal/realTimeTotal;
+  const theoreticalMean=deltaSpeedTotal/theoreticalTimeTotal;
+  return {coefficient,intervals:count,measuredMean,theoreticalMean};
 }
 
 export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationCoefficient=1):MileSimulation {
