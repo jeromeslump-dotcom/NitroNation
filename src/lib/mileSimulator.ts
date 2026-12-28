@@ -124,8 +124,9 @@ export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{ge
   const theoreticalMean=deltaSpeedTotal/theoreticalTimeTotal;
   return {coefficient,intervals:count,measuredMean,theoreticalMean};
 }
-export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationCoefficient=1):MileSimulation {
+export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationCoefficient=1, effectiveWheelDiameterIn?:number):MileSimulation {
   const d=validate(car);
+  if(finite(effectiveWheelDiameterIn)&&effectiveWheelDiameterIn>0)d.diameter=effectiveWheelDiameterIn;
   if(!finite(accelerationCoefficient)||accelerationCoefficient<=0)throw new Error('Coefficient d’accélération invalide.');
   const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
   const launchRpm=finite(Number(launchRpmInput))&&Number(launchRpmInput)>0?Number(launchRpmInput):Math.min(d.ecu*0.65,Math.max(...d.torque.map(p=>p.rpm)));
