@@ -102,7 +102,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         
                 return <tr key={run.id} className="border-b border-zinc-800/50 last:border-0">
                   <td className="px-3 py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-zinc-500 mt-0.5">{dateLabel(run.created_at)} · {fmt(run.final_time_s)} s au mile</span></td>
-                  <td className={`font-mono ${isFastest ? 'text-emerald-400 font-semibold' : ''}`}>{fmt(shift.time_s, 2)} s</td>
+                  <td className={`font-mono `}>{fmt(shift.time_s, 2)} s</td>
                   <td className="font-mono">{fmt(shift.speed_kmh, 1)} km/h</td>
                   <td className="font-mono">{shift.rpm == null ? '—' : `${fmt(shift.rpm, 0)} tr/min`}</td>
                   <td className="font-mono">{fmt(runSnapshot?.final_drive ?? null)}</td>
