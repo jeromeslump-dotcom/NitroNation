@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Car, Run } from '../lib/supabase';
 import { Activity, Gauge, Timer, Calculator, Flag, AlertTriangle } from 'lucide-react';
-import { deriveAccelerationCoefficient, simulateMile, type MileSimulation } from '../lib/mileSimulator';
+import { simulateMile, type MileSimulation } from '../lib/mileSimulator';
 
 interface Props { car: Car | null; runs: Run[] }
 const panel="bg-zinc-900 border border-zinc-800 rounded-xl p-5";
@@ -22,16 +22,31 @@ export default function TheoreticalRun({car,runs}:Props){
   const selectedRun=realRuns.find(r=>r.id===calibrationRunId)??realRuns[0]??null;
   const snapshot=selectedRun?.car_snapshot as (Partial<Car>&{mass_kg?:number|null;grip_rating?:number|null})|undefined;
   const calibration=useMemo(()=>{
-    if(!car||!selectedRun)return {result:null as ReturnType<typeof deriveAccelerationCoefficient>|null,error:null as string|null};
+    if(!car||!selectedRun||!Number.isFinite(Number(selectedRun.final_time_s))||Number(selectedRun.final_time_s)<=0)
+      return {coefficient:1,error:'Sélectionne un run avec un temps au mile valide.',baseTime:null as number|null};
+    const calibrationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
+    const target=Number(selectedRun.final_time_s);
     try{
-      const calibrationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
-      return {result:deriveAccelerationCoefficient(calibrationCar,selectedRun),error:null};
-    }catch(e){return {result:null,error:e instanceof Error?e.message:'Calibration impossible.'};}
-  },[car,selectedRun?.id]);
-  const coefficient=calibration.result?.coefficient??1;
+      const lowResult=simulateMile(calibrationCar,selectedRun.launch_rpm,0.02);
+      const highResult=simulateMile(calibrationCar,selectedRun.launch_rpm,3);
+      if(!(lowResult.theoreticalTimeS>=target&&highResult.theoreticalTimeS<=target))
+        return {coefficient:1,error:'Le temps réel est hors de la plage de calibration (coefficient 0,02 à 3).',baseTime:simulateMile(calibrationCar,selectedRun.launch_rpm,1).theoreticalTimeS};
+      let low=0.02,high=3,best=1;
+      for(let i=0;i<55;i++){
+        const mid=(low+high)/2;
+        const result=simulateMile(calibrationCar,selectedRun.launch_rpm,mid);
+        best=mid;
+        if(result.theoreticalTimeS>target) low=mid;
+        else high=mid;
+      }
+      return {coefficient:best,error:null,baseTime:simulateMile(calibrationCar,selectedRun.launch_rpm,1).theoreticalTimeS};
+    }catch(e){return {coefficient:1,error:e instanceof Error?e.message:'Calibration impossible.',baseTime:null as number|null};}
+  },[car,selectedRun?.id,selectedRun?.final_time_s,selectedRun?.launch_rpm]);
+  const coefficient=calibration.coefficient;
   const simulation=useMemo<{result:MileSimulation|null;error:string|null}>(()=>{
     if(!car)return {result:null,error:null};
-    try{return {result:simulateMile(car,selectedRun?.launch_rpm,coefficient),error:null};}
+    const simulationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
+    try{return {result:simulateMile(simulationCar,selectedRun?.launch_rpm,coefficient),error:null};}
     catch(e){return {result:null,error:e instanceof Error?e.message:'Erreur inconnue pendant la simulation.'};}
   },[car,selectedRun?.id,selectedRun?.launch_rpm,coefficient]);
   const sim=simulation.result;
@@ -68,14 +83,14 @@ export default function TheoreticalRun({car,runs}:Props){
       {snapshotMissing&&<p className="text-xs text-amber-300">Attention : le run réel sélectionné a été enregistré avant l'ajout de la masse et de l'adhérence dans son instantané. Le coefficient compare donc la simulation actuelle à un run dont ces deux valeurs historiques ne sont pas garanties identiques.</p>}
     </section>
     <section className={panel+" space-y-4"}>
-      <div><h3 className="font-semibold">Calibration — un seul coefficient</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient est calculé en comparant les accélérations mesurées entre les passages et celles du simulateur. La portion de départ est exclue car le patinage et le cabrage ne sont pas encore modélisés. La coupure du passage précédent est retirée du temps de chaque intervalle mesuré.</p></div>
+      <div><h3 className="font-semibold">Calibration — coefficient global ajusté sur le temps au mile</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient global est recherché par itérations pour que le temps simulé au mile corresponde au temps total du run réel sélectionné. Il est appliqué à chaque accélération pendant toute la simulation. Cette calibration ajuste le temps total ; les vitesses et les passages restent des contrôles indépendants.</p></div>
       <label className="block text-sm text-zinc-400">Run réel de référence<select value={selectedRun?.id??''} onChange={e=>setCalibrationRunId(e.target.value)} className={field+" mt-1"} disabled={!realRuns.length}>{realRuns.length?realRuns.map(r=><option key={r.id} value={r.id}>{r.label||'Run sans nom'} · {fmt(r.final_time_s)} s · {r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):''}</option>):<option value="">Aucun run réel</option>}</select></label>
       <div className="grid sm:grid-cols-3 gap-3">
         <Metric icon={<Timer className="w-4 h-4"/>} label="Temps simulé corrigé" value={sim?fmt(sim.theoreticalTimeS)+' s':'—'}/>
         <Metric icon={<Timer className="w-4 h-4"/>} label="Temps réel du jeu" value={actual?fmt(actual)+' s':'—'}/>
-        <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient d’accélération" value={calibration.result?fmt(coefficient,5):'—'}/>
+        <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient d’accélération" value={calibration.error?'—':fmt(coefficient,5)}/>
       </div>
-      {calibration.result?<div className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 space-y-1"><p className="text-sm text-emerald-300 font-semibold">Coefficient appliqué à chaque accélération : {fmt(coefficient,5)}</p><p className="text-xs text-zinc-400">{calibration.result.intervals} intervalle(s) comparé(s) · accélération moyenne réelle {fmt(calibration.result.measuredMean,2)} m/s² · théorique {fmt(calibration.result.theoreticalMean,2)} m/s². Tous les temps, vitesses, distances et passages sont recalculés avec ce coefficient.</p></div>:<p className="rounded-lg border border-amber-900 bg-amber-950/20 p-3 text-xs text-amber-300">Coefficient non calculable : {calibration.error} La simulation reste affichée sans correction (coefficient 1).</p>}
+      {!calibration.error?<div className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 space-y-1"><p className="text-sm text-emerald-300 font-semibold">Coefficient global appliqué : {fmt(coefficient,5)}</p><p className="text-xs text-zinc-400">Temps simulé sans correction : {calibration.baseTime==null?'—':fmt(calibration.baseTime)+' s'} · temps réel cible : {actual==null?'—':fmt(actual)+' s'}. Le coefficient est ajusté pour faire correspondre le temps total ; les autres mesures permettent de vérifier si le modèle reproduit aussi les vitesses et les passages.</p></div>:<p className="rounded-lg border border-amber-900 bg-amber-950/20 p-3 text-xs text-amber-300">Calibration impossible : {calibration.error} La simulation utilise le coefficient 1.</p>}
     </section>
     <section className={panel+" space-y-3"}>
       <div><h3 className="font-semibold">Comparaison : simulation / mesure</h3><p className="text-xs text-zinc-500 mt-1">Les résultats calculés sont affichés à côté des valeurs réellement enregistrées pour le run de référence sélectionné.</p></div>
