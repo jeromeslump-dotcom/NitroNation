@@ -92,10 +92,10 @@ export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
   // launch demand; the other ratios are rebuilt from the engine's useful band.
   if (feedback === 'spin') {
     gears[0] = round3(clamp(currentGears[0] * 0.96, 0.4, 5));
-    notes.push('Patinage détecté sur le dernier run : première raccourcie de 4 % pour réduire le couple transmis au départ.');
+    notes.push('Patinage détecté sur le dernier run : première allongée de 4 % pour réduire le couple transmis au départ.');
   } else if (feedback === 'wheelie') {
     gears[0] = round3(clamp(currentGears[0] * 0.94, 0.4, 5));
-    notes.push('Cabrage détecté : première raccourcie de 6 % et régime de lancement conseillé réduit.');
+    notes.push('Cabrage détecté : première allongée de 6 % et régime de lancement conseillé réduit.');
   } else if (feedback === 'good') {
     notes.push('Départ enregistré comme bon : la première est conservée pour ne pas dégrader le lancement.');
   } else {
