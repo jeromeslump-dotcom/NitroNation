@@ -42,12 +42,14 @@ function evaluate(car:Car,launch:number|null):MileSimulation|null {
 }
 
 export function optimizeCarSetup(car:Car,runs:Run[]):CarOptimization {
-  const count=Number(car.gears_count);
-  if(!Number.isInteger(count)||count<2||count>9)throw new Error('Le nombre de rapports doit être compris entre 2 et 9.');
   const bestRun=[...runs].filter(r=>r.car_id===car.id&&valid(Number(r.final_time_s))&&r.car_snapshot)
     .sort((a,b)=>Number(a.final_time_s)-Number(b.final_time_s))[0]??null;
   if(!bestRun)throw new Error('Il faut un meilleur run réel avec son instantané de réglages pour lancer l’optimisation.');
   const snapshot=bestRun.car_snapshot as Partial<Car>;
+  // The reference run's transmission must stay internally consistent:
+  // its gear count and ratios belong to the same saved snapshot.
+  const count=Number(snapshot.gears_count??car.gears_count);
+  if(!Number.isInteger(count)||count<2||count>9)throw new Error('Le nombre de rapports du run de référence doit être compris entre 2 et 9.');
   const base:Car={
     ...car,
     gears_count:count,
@@ -67,30 +69,45 @@ export function optimizeCarSetup(car:Car,runs:Run[]):CarOptimization {
   const baseline=evaluate(base,launch);
   if(!baseline)throw new Error('Le meilleur run ne peut pas être simulé avec les données actuelles. Vérifie les courbes, la masse, le diamètre de roue et les rapports.');
 
-  // A single empirical coefficient is derived from the best real run and kept
-  // constant for every candidate. It changes displayed time, never physics.
+  // Calibration is fixed from the reference setup. Candidate physics is
+  // always ranked by raw simulated time; the same coefficient is applied
+  // afterwards only to display a comparable game-time estimate.
   const coefficient=reference/baseline.theoreticalTimeS;
   let best={rf:Number(base.final_drive),gears:[...gears],simulation:baseline};
   const originalRf=best.rf,originalGears=[...gears];
-  const steps=[0.08,0.04,0.02,0.01];
-  for(const step of steps){
-    for(let index=-1;index<count;index++){
-      const center=index===-1?best.rf:best.gears[index];
-      const factors=[1-step,1-step/2,1,1+step/2,1+step];
-      let localBest=best;
-      for(const factor of factors){
-        const rf=index===-1?round3(center*factor):best.rf;
-        const nextGears=[...best.gears];
-        if(index>=0)nextGears[index]=round3(center*factor);
-        if(rf<originalRf*0.7||rf>originalRf*1.3)continue;
-        if(nextGears.some((v,i)=>v<originalGears[i]*0.7||v>originalGears[i]*1.3))continue;
-        if(nextGears.some((v,i)=>!valid(v)||(i>0&&v>=nextGears[i-1])))continue;
-        const simulation=evaluate(candidateCar(base,rf,nextGears),launch);
-        if(simulation&&simulation.theoreticalTimeS<localBest.simulation.theoreticalTimeS){
-          localBest={rf,gears:nextGears,simulation};
+  let simulations=1;
+  let improvements=0;
+  // Broad-to-fine coordinate search. Each candidate is a complete new
+  // transmission (RF + all active ratios) and is run through the mile model.
+  const levels=[
+    {step:0.15,factors:[0.70,0.85,1,1.15,1.30]},
+    {step:0.08,factors:[0.84,0.92,1,1.08,1.16]},
+    {step:0.04,factors:[0.92,0.96,1,1.04,1.08]},
+    {step:0.02,factors:[0.96,0.98,1,1.02,1.04]},
+    {step:0.01,factors:[0.98,0.99,1,1.01,1.02]},
+  ];
+  for(const level of levels){
+    // Two sweeps let later ratio changes unlock better RF / earlier ratios.
+    for(let sweep=0;sweep<2;sweep++){
+      for(let index=-1;index<count;index++){
+        const center=index===-1?best.rf:best.gears[index];
+        let localBest=best;
+        for(const factor of level.factors){
+          const rf=index===-1?round3(center*factor):best.rf;
+          const nextGears=[...best.gears];
+          if(index>=0)nextGears[index]=round3(center*factor);
+          if(rf<originalRf*0.7||rf>originalRf*1.3)continue;
+          if(nextGears.some((v,i)=>v<originalGears[i]*0.7||v>originalGears[i]*1.3))continue;
+          if(nextGears.some((v,i)=>!valid(v)||(i>0&&v>=nextGears[i-1])))continue;
+          const simulation=evaluate(candidateCar(base,rf,nextGears),launch);
+          simulations++;
+          if(simulation&&simulation.theoreticalTimeS<localBest.simulation.theoreticalTimeS-1e-6){
+            localBest={rf,gears:nextGears,simulation};
+          }
         }
+        if(localBest!==best)improvements++;
+        best=localBest;
       }
-      best=localBest;
     }
   }
 
@@ -98,22 +115,24 @@ export function optimizeCarSetup(car:Car,runs:Run[]):CarOptimization {
     gear:s.fromGear,shiftRpm:round10(s.rpmBefore),afterShiftRpm:round10(s.rpmAfter),
     cutMs:s.cutMs,distanceM:s.distanceM,timeS:s.timeS,speedKmh:s.speedKmh,
   }));
+  const calibrated=best.simulation.theoreticalTimeS*coefficient;
   const notes=[
     `Référence : ${bestRun.label||'meilleur run'} à ${reference.toFixed(3).replace('.',',')} s, sélectionné automatiquement parmi les runs réels.`,
-    `Recherche par simulations successives : RF et chaque rapport ont été testés autour des réglages du meilleur run, avec plusieurs niveaux de précision.`,
-    `Temps brut simulé : ${best.simulation.theoreticalTimeS.toFixed(3).replace('.',',')} s. Coefficient de calibration constant : ${coefficient.toFixed(5).replace('.',',')} ; temps corrigé : ${(best.simulation.theoreticalTimeS*coefficient).toFixed(3).replace('.',',')} s.`,
-    'Le coefficient est calculé sur le meilleur run et appliqué à tous les candidats ; il ne modifie ni les vitesses, ni les distances, ni les régimes.',
-    'Le simulateur exige que le dernier rapport soit engagé à la ligne. Les propositions qui ne passent pas tous les rapports sont écartées.',
-    bestRun.launch_feedback==='spin'?'Patinage signalé au départ : la simulation ne convertit pas encore la note d’adhérence en limite physique. La première est donc optimisée cinématiquement, sans prétendre prédire le patinage.':
-    bestRun.launch_feedback==='wheelie'?'Cabrage signalé au départ : la simulation ne modélise pas encore le transfert de charge. La première est optimisée cinématiquement, sans prétendre prédire le cabrage.':
+    `La recherche a simulé ${simulations} configurations complètes (RF + ${count} rapports), du réglage de référence jusqu'à des ajustements plus fins. ${improvements} étapes de recherche ont amélioré le meilleur résultat trouvé.`,
+    `Temps brut de la nouvelle transmission : ${best.simulation.theoreticalTimeS.toFixed(3).replace('.',',')} s. Temps estimé en jeu après calibration : ${calibrated.toFixed(3).replace('.',',')} s.`,
+    `Coefficient unique fixé sur le run de référence : ${coefficient.toFixed(5).replace('.',',')}. Il ne change pas la physique ni le classement des configurations.`,
+    'Le dernier rapport doit être engagé à la ligne. Toute configuration qui termine le mile sur un rapport inférieur est écartée.',
+    bestRun.launch_feedback==='spin'?'Patinage signalé au départ : la simulation ne convertit pas encore la note d’adhérence en limite physique. Le premier rapport reste donc optimisé cinématiquement.':
+    bestRun.launch_feedback==='wheelie'?'Cabrage signalé au départ : la simulation ne modélise pas encore le transfert de charge. Le premier rapport reste donc optimisé cinématiquement.':
     'Le retour de départ est conservé comme information, mais l’adhérence du jeu ne possède pas encore de conversion physique validée.',
-    'Le modèle actuel ne connaît pas la traînée ni la résistance au roulement : le temps reste une estimation théorique calibrée, pas une garantie du temps en jeu.',
+    'Le lancement utilisé est celui du run de référence, uniquement pour comparer les transmissions à départ identique ; ce n’est pas un régime de lancement conseillé.',
+    'Le modèle ne connaît pas encore la traînée ni la résistance au roulement : le temps estimé reste théorique et calibré, pas une garantie du temps en jeu.',
   ];
   return {
     finalDrive:best.rf,gears:best.gears,launchRpm:launch,launchFeedback:bestRun.launch_feedback??null,
     shifts,arrivalRpm:best.simulation.arrivalRpm,arrivalSpeedKmh:best.simulation.speedKmh,
     arrivalGear:best.simulation.arrivalGear,theoreticalTime:best.simulation.theoreticalTimeS,
-    mileTime:best.simulation.theoreticalTimeS*coefficient,calibrationCoefficient:coefficient,
+    mileTime:calibrated,calibrationCoefficient:coefficient,
     calibrationRun:bestRun.label||'Meilleur run',referenceTime:reference,notes,
   };
 }
