@@ -85,7 +85,7 @@ export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulatio
     const ratio=d.rf*d.gears[gearIndex];
     const rpm=gearIndex===0&&speed<launchLockSpeed?launchRpm:rpmAtSpeed(speed,ratio,circumference);
     const maxCurveRpm=Math.min(d.ecu,Math.max(...d.torque.map(p=>p.rpm)),Math.max(...d.power.map(p=>p.rpm)));
-    if(rpm>maxCurveRpm+1)throw new Error(`La simulation atteint ${Math.round(rpm)} tr/min, au-delà des données moteur disponibles (${Math.round(maxCurveRpm)} tr/min). Ajoute les points manquants ou ajuste la transmission.`);
+    if(rpm>maxCurveRpm+1&&gearIndex<d.n-1)throw new Error(`La simulation atteint ${Math.round(rpm)} tr/min, au-delà des données moteur disponibles (${Math.round(maxCurveRpm)} tr/min). Ajoute les points manquants ou ajuste la transmission.`);
     if(gearIndex<d.n-1&&rpm>=shiftLimits[gearIndex]){
       const nextRpm=rpm*d.gears[gearIndex+1]/d.gears[gearIndex];
       shifts.push({fromGear:gearIndex+1,toGear:gearIndex+2,distanceM:distance,timeS:time,speedKmh:speed*3.6,rpmBefore:rpm,rpmAfter:nextRpm,cutMs});
