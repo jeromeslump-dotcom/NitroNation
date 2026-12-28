@@ -33,6 +33,13 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   const tireCirc = circumferenceFromDiameterIn(form.wheel_diameter_in ?? 0);
   const categoryLabel = form.category === 'course' ? 'Course' : form.category === 'fun' ? 'Fun' : 'Série';
   const categoryColor = form.category === 'course' ? 'text-orange-400' : form.category === 'fun' ? 'text-emerald-400' : 'text-white';
+  async function deleteCar() {
+    if (!car) return;
+    setError('');
+    try { await onDeleted(car.id); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Impossible de supprimer cette voiture.'); }
+  }
+
   async function saveCar() {
     setError('');
     if (!form.name.trim()) { setError('Renseigne le nom de la voiture.'); return; }
@@ -110,7 +117,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
         <label className="block text-sm text-zinc-400">Nombre de rapports utilisés<select value={form.gears_count} onChange={e=>set('gears_count',Number(e.target.value))} className={input}>{Array.from({length:9},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></label>
         <div><div className="flex items-center justify-between mb-2"><h3 className="font-medium">Rapports de boîte</h3><span className="text-xs text-zinc-500">{form.gears_count} rapport{form.gears_count > 1 ? 's' : ''}</span></div><div className="grid sm:grid-cols-2 gap-3">{ratios.slice(0, form.gears_count).map((r,i)=><label key={i} className="text-sm text-zinc-300">Rapport {i+1}<input type="number" step="0.001" value={Number.isFinite(r) ? r : ''} onChange={e=>set('ratios',ratios.map((v,j)=>j===i?(num(e.target.value) ?? Number.NaN):v))} className={input}/></label>)}</div></div>
         <div className="rounded-lg border border-zinc-700 p-3 text-xs text-zinc-400">Seuls les rapports utilisés sont affichés. Les autres valeurs sont conservées et réapparaîtront si tu augmentes le nombre de vitesses.</div>
-        <div className="flex gap-2"><button onClick={saveCar} disabled={saving} className="flex-1 bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2"><Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button>{car && <button onClick={()=>onDeleted(car.id)} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm"><Trash2 className="w-4 h-4"/></button>}</div>
+        <div className="flex gap-2"><button onClick={saveCar} disabled={saving} className="flex-1 bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2"><Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button>{car && <button onClick={deleteCar} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm"><Trash2 className="w-4 h-4"/></button>}</div>
         {error && <p className="text-sm text-amber-400 flex gap-2 items-start"><CircleAlert className="w-4 h-4 shrink-0"/>{error}</p>}
       </section>
     </div>
