@@ -126,7 +126,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
           <Value label="Rapport final conseillé (RF)" value={snapshot.final_drive == null ? 'Non renseigné' : fmt(snapshot.final_drive)}/>
-          <Value label="Nombre de rapports" value={String(snapshot.gears_count ?? bestRatios.length || '—')}/>
+          <Value label="Nombre de rapports" value={String(snapshot.gears_count ?? (bestRatios.length || '—'))}/>
           <Value label="Temps de coupure mesuré/configuré" value={snapshot.shift_time_ms == null ? 'Non renseigné' : `${fmt(snapshot.shift_time_ms,0)} ms`}/>
           <Value label="Régime max ECU" value={snapshot.max_ecu_rpm == null ? 'Non renseigné' : `${fmt(snapshot.max_ecu_rpm,0)} tr/min`}/>
         </div>
