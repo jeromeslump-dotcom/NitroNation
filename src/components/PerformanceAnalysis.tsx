@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
+import { optimizeCarSetup } from '../lib/optimizer';
 import { BarChart3, Gauge, Flag, Timer, Trophy, TrendingUp, Settings2 } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
@@ -117,25 +118,36 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
     </section>
 
     <section className={panel + " space-y-4"}>
-      <div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-emerald-400"/><h3 className="font-semibold">Amélioration proposée</h3></div>
-      {!best ? <p className="text-sm text-zinc-500">Enregistre au moins un run valide pour obtenir une première référence de réglage.</p> : !snapshot ? <p className="text-sm text-zinc-500">Le meilleur run ne contient pas d’instantané de réglage. Enregistre un nouveau run pour obtenir une proposition fiable.</p> : <>
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-2">
-          <p className="text-sm font-semibold text-emerald-300">Réglage de référence : celui de ton meilleur temps</p>
-          <p className="text-sm text-zinc-300">Le meilleur résultat enregistré est <strong>{fmt(best.final_time_s)} s</strong> au mile ({best.label || 'Run sans nom'}). Plutôt que d’inventer des valeurs, la proposition reprend les réglages réellement utilisés sur ce run pour servir de base à tes prochains essais.</p>
-          <p className="text-xs text-zinc-400">{setupMatchesBest ? "La fiche voiture actuelle correspond déjà à ce réglage de référence." : "La fiche voiture actuelle diffère du réglage qui a produit ton record : tu peux reprendre les valeurs ci-dessous comme base de comparaison."}</p>
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-          <Value label="Rapport final conseillé (RF)" value={snapshot.final_drive == null ? 'Non renseigné' : fmt(snapshot.final_drive)}/>
-          <Value label="Nombre de rapports" value={String(snapshot.gears_count ?? (bestRatios.length || '—'))}/>
-          <Value label="Temps de coupure mesuré/configuré" value={snapshot.shift_time_ms == null ? 'Non renseigné' : `${fmt(snapshot.shift_time_ms,0)} ms`}/>
-          <Value label="Régime max ECU" value={snapshot.max_ecu_rpm == null ? 'Non renseigné' : `${fmt(snapshot.max_ecu_rpm,0)} tr/min`}/>
-        </div>
-        {bestRatios.length > 0 && <div><p className="text-xs text-zinc-500 mb-2">Rapports de boîte à reprendre comme référence</p><div className="flex flex-wrap gap-2">{bestRatios.map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
-        <div className="rounded-lg bg-zinc-800/50 p-3 text-xs text-zinc-400 space-y-1">
-          <p><strong className="text-zinc-200">Prochain essai conseillé :</strong> pars de cette configuration de référence et ne change qu’un seul paramètre à la fois (RF ou un rapport). Enregistre ensuite le run pour mesurer si le temps au mile s’améliore.</p>
-          <p>Cette proposition est fondée sur tes résultats réels. Elle ne prétend pas calculer un nouveau rapport optimal tant que les essais comparables ne permettent pas de le justifier.</p>
-        </div>
-      </>}
+      <div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-emerald-400"/><h3 className="font-semibold">Réglage optimisé — 3 objectifs</h3></div>
+      {!car ? <p className="text-sm text-zinc-500">Sélectionne une voiture.</p> : (() => {
+        try {
+          const proposal = optimizeCarSetup(car, rows);
+          return <>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+              <Value label="Rapport final (RF)" value={fmt(proposal.finalDrive)}/>
+              <Value label="Régime de lancement conseillé" value={proposal.launchRpm == null ? '—' : `${fmt(proposal.launchRpm,0)} tr/min`}/>
+              <Value label="Régime estimé à l’arrivée" value={proposal.arrivalRpm == null ? 'Non calculable sans mesure' : `${fmt(proposal.arrivalRpm,0)} tr/min`}/>
+              <Value label="Temps au mile estimé" value="Non disponible — simulateur à compléter"/>
+            </div>
+            <div>
+              <p className="text-xs text-zinc-500 mb-2">Rapports calculés</p>
+              <div className="flex flex-wrap gap-2">{proposal.gears.map((ratio, i) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'re':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Régime avant</th><th>Régime après</th><th>Coupure</th></tr></thead><tbody>
+                {proposal.shifts.map(s => <tr key={s.gear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{fmt(s.shiftRpm,0)} tr/min</td><td>{fmt(s.afterShiftRpm,0)} tr/min</td><td>{fmt(s.cutMs,0)} ms</td></tr>)}
+              </tbody></table>
+            </div>
+            <div className="rounded-lg bg-zinc-800/50 p-3 text-xs text-zinc-300 space-y-2">
+              <p className="font-semibold">Méthode et diagnostics{proposal.calibrationRun ? ` · calibré sur ${proposal.calibrationRun}` : ''}</p>
+              {proposal.notes.map((note, i) => <p key={i}>• {note}</p>)}
+              <p className="text-amber-300">Le régime d’arrivée est une projection cinématique à vitesse de référence, pas une mesure garantie. Le temps au mile n’est pas inventé : un simulateur fiable nécessite encore les paramètres physiques du véhicule.</p>
+            </div>
+          </>;
+        } catch (error) {
+          return <p className="text-sm text-amber-400">{error instanceof Error ? error.message : 'Données insuffisantes pour calculer une proposition.'}</p>;
+        }
+      })()}
     </section>
 
     <section className={panel + " space-y-3"}>
