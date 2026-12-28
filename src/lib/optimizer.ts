@@ -1,177 +1,119 @@
 import type { Car, Run } from './supabase';
+import { simulateMile, type MileSimulation } from './mileSimulator';
 
 export type ShiftRecommendation = {
   gear: number;
   shiftRpm: number;
   afterShiftRpm: number;
   cutMs: number;
+  distanceM: number;
+  timeS: number;
+  speedKmh: number;
 };
-
 export type CarOptimization = {
   finalDrive: number;
   gears: number[];
   launchRpm: number | null;
   launchFeedback: 'spin' | 'good' | 'wheelie' | null;
   shifts: ShiftRecommendation[];
-  arrivalRpm: number | null;
-  arrivalTargetRpm: number;
-  mileTime: null;
+  arrivalRpm: number;
+  arrivalSpeedKmh: number;
+  arrivalGear: number;
+  mileTime: number;
+  theoreticalTime: number;
+  calibrationCoefficient: number | null;
   calibrationRun: string | null;
+  referenceTime: number | null;
   notes: string[];
 };
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const round3 = (value: number) => Math.round(value * 1000) / 1000;
-const round10 = (value: number) => Math.round(value / 10) * 10;
+const round3=(v:number)=>Math.round(v*1000)/1000;
+const round10=(v:number)=>Math.round(v/10)*10;
+const valid=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 
-type CurvePoint = { rpm: number; value: number };
+function candidateCar(base:Car,rf:number,gears:number[]):Car {
+  return {...base,final_drive:round3(rf),ratios:gears.map(round3)};
+}
+function evaluate(car:Car,launch:number|null):MileSimulation|null {
+  try {
+    const result=simulateMile(car,launch);
+    return result.complete&&result.arrivalGear===Number(car.gears_count)?result:null;
+  } catch { return null; }
+}
 
-function interpolate(points: CurvePoint[], rpm: number): number {
-  if (!points.length) return 0;
-  const sorted = [...points].filter(p => Number.isFinite(p.rpm) && Number.isFinite(p.value)).sort((a, b) => a.rpm - b.rpm);
-  if (!sorted.length) return 0;
-  if (rpm <= sorted[0].rpm) return sorted[0].value;
-  if (rpm >= sorted[sorted.length - 1].rpm) return sorted[sorted.length - 1].value;
-  for (let i = 1; i < sorted.length; i++) {
-    if (rpm <= sorted[i].rpm) {
-      const a = sorted[i - 1], b = sorted[i];
-      const t = (rpm - a.rpm) / Math.max(1, b.rpm - a.rpm);
-      return a.value + (b.value - a.value) * t;
+export function optimizeCarSetup(car:Car,runs:Run[]):CarOptimization {
+  const count=Number(car.gears_count);
+  if(!Number.isInteger(count)||count<2||count>9)throw new Error('Le nombre de rapports doit être compris entre 2 et 9.');
+  const bestRun=[...runs].filter(r=>r.car_id===car.id&&valid(Number(r.final_time_s))&&r.car_snapshot)
+    .sort((a,b)=>Number(a.final_time_s)-Number(b.final_time_s))[0]??null;
+  if(!bestRun)throw new Error('Il faut un meilleur run réel avec son instantané de réglages pour lancer l’optimisation.');
+  const snapshot=bestRun.car_snapshot as Partial<Car>;
+  const base:Car={
+    ...car,
+    gears_count:count,
+    final_drive:valid(Number(snapshot.final_drive))?Number(snapshot.final_drive):Number(car.final_drive),
+    ratios:Array.isArray(snapshot.ratios)?snapshot.ratios.map(Number):car.ratios,
+    shift_time_ms:snapshot.shift_time_ms??car.shift_time_ms,
+    wheel_diameter_in:snapshot.wheel_diameter_in??car.wheel_diameter_in,
+    mass_kg:car.mass_kg??snapshot.mass_kg??null,
+    grip_rating:car.grip_rating??snapshot.grip_rating??null,
+  };
+  if(!valid(Number(base.final_drive)))throw new Error('Rapport final manquant.');
+  const gears=(base.ratios??[]).slice(0,count).map(Number);
+  if(gears.length!==count||gears.some(v=>!valid(v)))throw new Error('Le meilleur run ne contient pas tous les rapports actifs.');
+  if(gears.some((v,i)=>i>0&&v>=gears[i-1]))throw new Error('Les rapports du meilleur run ne sont pas dans un ordre décroissant.');
+  const launch=bestRun.launch_rpm==null?null:Number(bestRun.launch_rpm);
+  const reference=Number(bestRun.final_time_s);
+  const baseline=evaluate(base,launch);
+  if(!baseline)throw new Error('Le meilleur run ne peut pas être simulé avec les données actuelles. Vérifie les courbes, la masse, le diamètre de roue et les rapports.');
+
+  // A single empirical coefficient is derived from the best real run and kept
+  // constant for every candidate. It changes displayed time, never physics.
+  const coefficient=reference/baseline.theoreticalTimeS;
+  let best={rf:Number(base.final_drive),gears:[...gears],simulation:baseline};
+  const originalRf=best.rf,originalGears=[...gears];
+  const steps=[0.08,0.04,0.02,0.01];
+  for(const step of steps){
+    for(let index=-1;index<count;index++){
+      const center=index===-1?best.rf:best.gears[index];
+      const factors=[1-step,1-step/2,1,1+step/2,1+step];
+      let localBest=best;
+      for(const factor of factors){
+        const rf=index===-1?round3(center*factor):best.rf;
+        const nextGears=[...best.gears];
+        if(index>=0)nextGears[index]=round3(center*factor);
+        if(rf<originalRf*0.7||rf>originalRf*1.3)continue;
+        if(nextGears.some((v,i)=>v<originalGears[i]*0.7||v>originalGears[i]*1.3))continue;
+        if(nextGears.some((v,i)=>!valid(v)||(i>0&&v>=nextGears[i-1])))continue;
+        const simulation=evaluate(candidateCar(base,rf,nextGears),launch);
+        if(simulation&&simulation.theoreticalTimeS<localBest.simulation.theoreticalTimeS){
+          localBest={rf,gears:nextGears,simulation};
+        }
+      }
+      best=localBest;
     }
   }
-  return sorted[sorted.length - 1].value;
-}
 
-function readCurves(car: Car) {
-  const torque = (car.torque_curve ?? []).map(p => ({ rpm: Number(p.rpm), value: Number(p.nm) }));
-  const power = (car.power_curve ?? []).map(p => ({ rpm: Number(p.rpm), value: Number(p.kw) }));
-  if (torque.length < 2 || power.length < 2) throw new Error('Il faut au moins deux points valides dans chaque courbe moteur (couple et puissance).');
-  return { torque, power };
-}
-
-export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
-  const gearCount = Number(car.gears_count);
-  if (!Number.isInteger(gearCount) || gearCount < 2 || gearCount > 9) throw new Error('Le nombre de rapports doit être compris entre 2 et 9.');
-  const currentGears = (car.ratios ?? []).slice(0, gearCount).map(Number);
-  if (currentGears.length !== gearCount || currentGears.some(r => !Number.isFinite(r) || r <= 0)) throw new Error('Renseigne tous les rapports actuellement utilisés avant de lancer le calcul.');
-  const currentRf = Number(car.final_drive);
-  if (!Number.isFinite(currentRf) || currentRf <= 0) throw new Error('Le rapport final actuel (RF) est manquant.');
-  const { torque, power } = readCurves(car);
-  const latest = [...runs].filter(r => r.car_id === car.id && r.car_snapshot)
-    .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0] ?? null;
-
-  const curveMaxRpm = Math.min(
-    Math.max(...torque.map(p => p.rpm)),
-    Math.max(...power.map(p => p.rpm)),
-  );
-  const ecuLimit = Number(car.max_ecu_rpm ?? latest?.car_snapshot?.max_ecu_rpm ?? curveMaxRpm);
-  const limiter = Math.min(ecuLimit, curveMaxRpm);
-  if (!Number.isFinite(limiter) || limiter < 3000) throw new Error('Le régime maximal ECU ou les courbes moteur ne permettent pas un calcul fiable.');
-
-  const maxTorque = Math.max(...torque.map(p => p.value));
-  const maxPower = Math.max(...power.map(p => p.value));
-  const scanMin = Math.max(1500, Math.min(...torque.map(p => p.rpm)), Math.min(...power.map(p => p.rpm)));
-  let sweetRpm = scanMin;
-  let sweetScore = -Infinity;
-  for (let rpm = round10(scanMin); rpm <= limiter - 100; rpm += 10) {
-    const score = 0.42 * interpolate(torque, rpm) / Math.max(maxTorque, 1)
-      + 0.58 * interpolate(power, rpm) / Math.max(maxPower, 1);
-    if (score > sweetScore) { sweetScore = score; sweetRpm = rpm; }
-  }
-
-  const shiftRpm = round10(limiter - 100);
-  const postShiftTarget = round10(clamp(sweetRpm, limiter * 0.78, limiter * 0.9));
-  const targetDrop = clamp(postShiftTarget / shiftRpm, 0.68, 0.92);
-
-  const feedback = latest?.launch_feedback ?? null;
-  const launchRpmMeasured = latest?.launch_rpm == null ? null : Number(latest.launch_rpm);
-  const notes: string[] = [];
-  const gears = [...currentGears];
-
-  // First gear is handled independently: a reported spin or wheelie reduces
-  // launch demand; the other ratios are rebuilt from the engine's useful band.
-  if (feedback === 'spin') {
-    gears[0] = round3(clamp(currentGears[0] * 0.96, 0.4, 5));
-    notes.push('Patinage détecté sur le dernier run : première allongée de 4 % pour réduire le couple transmis au départ.');
-  } else if (feedback === 'wheelie') {
-    gears[0] = round3(clamp(currentGears[0] * 0.94, 0.4, 5));
-    notes.push('Cabrage détecté : première allongée de 6 % et régime de lancement conseillé réduit.');
-  } else if (feedback === 'good') {
-    notes.push('Départ enregistré comme bon : la première est conservée pour ne pas dégrader le lancement.');
-  } else {
-    notes.push('Aucun retour patinage/cabrage disponible sur le dernier run : première conservée.');
-  }
-
-  // Final gear is calibrated to the measured mile-arrival RPM first.
-  // RF is deliberately held constant because changing it also changes launch
-  // torque in every gear; the first gear has its own launch-feedback correction.
-  let finalDrive = currentRf;
-  let arrivalRpm: number | null = null;
-  const measuredArrival = latest?.arrival_rpm == null ? null : Number(latest.arrival_rpm);
-  const snapshot = latest?.car_snapshot;
-  const oldLastGear = Number(snapshot?.ratios?.[gearCount - 1] ?? currentGears[gearCount - 1]);
-  const oldRf = Number(snapshot?.final_drive ?? currentRf);
-  const arrivalTargetRpm = round10(limiter - 100);
-  let targetLastGear: number | null = null;
-
-  if (measuredArrival && measuredArrival > 0 && oldLastGear > 0 && oldRf > 0) {
-    targetLastGear = round3(clamp(oldLastGear * (arrivalTargetRpm / measuredArrival) * (oldRf / currentRf), 0.4, 5));
-    notes.push('Dernier rapport recalibré à partir du régime réellement mesuré à la ligne, sans modifier le RF qui agit aussi sur le départ.');
-  } else {
-    notes.push('Régime réel d’arrivée absent : dernier rapport et RF conservés comme références, sans correction spéculative.');
-  }
-
-  if (targetLastGear !== null && targetLastGear < gears[0]) {
-    // Spread the available ratio range evenly in logarithmic space so the
-    // intermediate gears do not inherit arbitrary jumps from the old setup.
-    const step = Math.pow(targetLastGear / gears[0], 1 / (gearCount - 1));
-    for (let i = 1; i < gearCount - 1; i++) gears[i] = round3(gears[0] * Math.pow(step, i));
-    gears[gearCount - 1] = targetLastGear;
-    arrivalRpm = round10(measuredArrival! * (finalDrive / oldRf) * (gears[gearCount - 1] / oldLastGear));
-  } else {
-    // Without arrival calibration, use the useful engine band to space the
-    // remaining ratios while preserving a descending gearbox.
-    for (let i = 1; i < gearCount; i++) gears[i] = round3(gears[i - 1] * targetDrop);
-    if (gears.some(r => r < 0.4 || r > 5)) throw new Error('L’étagement calculé sort de la plage de ratios autorisée.');
-  }
-
-  for (let i = 1; i < gearCount; i++) {
-    if (gears[i] >= gears[i - 1]) throw new Error('Les rapports calculés ne sont pas strictement décroissants.');
-  }
-
-  const cutMs = Number(car.shift_time_ms ?? snapshot?.shift_time_ms ?? 0);
-  const calculatedShiftRpm = round10(limiter - 100 - Math.max(0, cutMs) * 0.2);
-  const shifts: ShiftRecommendation[] = gears.slice(0, -1).map((ratio, index) => {
-    const next = gears[index + 1];
-    // The target RPM is bounded by the vehicle-specific ECU and the measured
-    // curve endpoint. Shift cut is surfaced as a real interruption cost.
-    const before = Math.min(calculatedShiftRpm, limiter - 50);
-    return {
-      gear: index + 1,
-      shiftRpm: before,
-      afterShiftRpm: round10(before * next / ratio),
-      cutMs,
-    };
-  });
-
-  if (latest?.launch_feedback === 'spin' && launchRpmMeasured) {
-    notes.push(`Régime de lancement conseillé : baisse de 5 % par rapport aux ${round10(launchRpmMeasured)} tr/min mesurés.`);
-  }
-  if (cutMs > 0) notes.push(`Chaque passage intègre une coupure de ${Math.round(cutMs)} ms ; elle pénalise le temps total et doit être conservée dans les comparaisons.`);
-  notes.push('Temps au mile estimé indisponible : les données actuelles ne contiennent ni masse, ni traînée, ni adhérence permettant une simulation temporelle honnête.');
-
+  const shifts:ShiftRecommendation[]=best.simulation.shifts.map(s=>({
+    gear:s.fromGear,shiftRpm:round10(s.rpmBefore),afterShiftRpm:round10(s.rpmAfter),
+    cutMs:s.cutMs,distanceM:s.distanceM,timeS:s.timeS,speedKmh:s.speedKmh,
+  }));
+  const notes=[
+    `Référence : ${bestRun.label||'meilleur run'} à ${reference.toFixed(3).replace('.',',')} s, sélectionné automatiquement parmi les runs réels.`,
+    `Recherche par simulations successives : RF et chaque rapport ont été testés autour des réglages du meilleur run, avec plusieurs niveaux de précision.`,
+    `Temps brut simulé : ${best.simulation.theoreticalTimeS.toFixed(3).replace('.',',')} s. Coefficient de calibration constant : ${coefficient.toFixed(5).replace('.',',')} ; temps corrigé : ${(best.simulation.theoreticalTimeS*coefficient).toFixed(3).replace('.',',')} s.`,
+    'Le coefficient est calculé sur le meilleur run et appliqué à tous les candidats ; il ne modifie ni les vitesses, ni les distances, ni les régimes.',
+    'Le simulateur exige que le dernier rapport soit engagé à la ligne. Les propositions qui ne passent pas tous les rapports sont écartées.',
+    bestRun.launch_feedback==='spin'?'Patinage signalé au départ : la simulation ne convertit pas encore la note d’adhérence en limite physique. La première est donc optimisée cinématiquement, sans prétendre prédire le patinage.':
+    bestRun.launch_feedback==='wheelie'?'Cabrage signalé au départ : la simulation ne modélise pas encore le transfert de charge. La première est optimisée cinématiquement, sans prétendre prédire le cabrage.':
+    'Le retour de départ est conservé comme information, mais l’adhérence du jeu ne possède pas encore de conversion physique validée.',
+    'Le modèle actuel ne connaît pas la traînée ni la résistance au roulement : le temps reste une estimation théorique calibrée, pas une garantie du temps en jeu.',
+  ];
   return {
-    finalDrive,
-    gears,
-    launchRpm: launchRpmMeasured && feedback === 'spin' ? round10(launchRpmMeasured * 0.95)
-      : launchRpmMeasured && feedback === 'wheelie' ? round10(launchRpmMeasured * 0.92)
-      : launchRpmMeasured,
-    launchFeedback: feedback,
-    shifts,
-    arrivalRpm,
-    arrivalTargetRpm,
-    mileTime: null,
-    calibrationRun: latest?.label ?? null,
-    notes,
+    finalDrive:best.rf,gears:best.gears,launchRpm:launch,launchFeedback:bestRun.launch_feedback??null,
+    shifts,arrivalRpm:best.simulation.arrivalRpm,arrivalSpeedKmh:best.simulation.speedKmh,
+    arrivalGear:best.simulation.arrivalGear,theoreticalTime:best.simulation.theoreticalTimeS,
+    mileTime:best.simulation.theoreticalTimeS*coefficient,calibrationCoefficient:coefficient,
+    calibrationRun:bestRun.label||'Meilleur run',referenceTime:reference,notes,
   };
 }
