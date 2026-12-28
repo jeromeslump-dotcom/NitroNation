@@ -11,12 +11,12 @@ const key=(id:string)=>'nitronation-mile-calibration-'+id;
 
 export default function TheoreticalRun({car,runs}:Props){
   const realRuns=useMemo(()=>car?runs.filter(r=>r.car_id===car.id&&r.final_time_s!=null&&Number(r.final_time_s)>0).sort((a,b)=>new Date(b.created_at??0).getTime()-new Date(a.created_at??0).getTime()):[],[car,runs]);
-  const [calibrationRunId,setCalibrationRunId]=useState('');
+  const [calibrationRunId,setCalibrationRunId]=useState('');\n  const [loadedCarId,setLoadedCarId]=useState<string|null>(null);
   useEffect(()=>{
     if(!car){setCalibrationRunId('');return;}
     try{setCalibrationRunId(localStorage.getItem(key(car.id))??'');}catch{setCalibrationRunId('');}
   },[car?.id]);
-  useEffect(()=>{if(car)try{localStorage.setItem(key(car.id),calibrationRunId);}catch{}},[car?.id,calibrationRunId]);
+  useEffect(()=>{if(car&&loadedCarId===car.id)try{localStorage.setItem(key(car.id),calibrationRunId);}catch{}},[car?.id,loadedCarId,calibrationRunId]);
   const selectedRun=realRuns.find(r=>r.id===calibrationRunId)??realRuns[0]??null;
   const simulation=useMemo<{result:MileSimulation|null;error:string|null}>(()=>{
     if(!car)return {result:null,error:null};
