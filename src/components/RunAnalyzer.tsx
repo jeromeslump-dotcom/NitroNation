@@ -58,7 +58,9 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
         torque_curve: car.torque_curve ?? [],
         max_ecu_rpm: car.max_ecu_rpm ?? null,
         shift_time_ms: car.shift_time_ms,
-        wheel_diameter_in: car.wheel_diameter_in
+        wheel_diameter_in: car.wheel_diameter_in,
+        mass_kg: car.mass_kg ?? null,
+        grip_rating: car.grip_rating ?? null
       };
       const runPayload = {
         user_id: user.id,
