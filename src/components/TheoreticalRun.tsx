@@ -9,6 +9,30 @@ const field="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text
 const fmt=(v:number|null|undefined,d=3)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toFixed(d).replace('.',',');
 const key=(id:string)=>'nitronation-mile-calibration-'+id;
 
+function inferRollingDiameter(car:Car,run:Run|null):{diameter:number|null;samples:number[]} {
+  if(!run)return {diameter:null,samples:[]};
+  const snapshot=run.car_snapshot as (Partial<Car>&{final_drive?:number;ratios?:number[]})|undefined;
+  const rf=Number(snapshot?.final_drive??car.final_drive);
+  const ratios=(snapshot?.ratios??car.ratios??[]).map(Number);
+  const shifts=(run.shifts??[]) as Array<{gear?:number;speed_kmh?:number;rpm?:number}>;
+  const samples=shifts.map(shift=>{
+    const gear=Number(shift.gear);
+    const speed=Number(shift.speed_kmh);
+    const rpm=Number(shift.rpm);
+    const ratio=ratios[gear-1];
+    if(!Number.isInteger(gear)||gear<1||gear>ratios.length||!Number.isFinite(rf)||rf<=0||
+      !Number.isFinite(speed)||speed<=0||!Number.isFinite(rpm)||rpm<=0||
+      !Number.isFinite(ratio)||ratio<=0)return null;
+    // Le rapport indiqué est celui que le moteur quitte au passage.
+    return (speed/3.6*60*rf*ratio)/(rpm*Math.PI*0.0254);
+  }).filter((value):value is number=>value!==null&&Number.isFinite(value)&&value>0);
+  if(samples.length<2)return {diameter:null,samples};
+  const sorted=[...samples].sort((a,b)=>a-b);
+  const middle=Math.floor(sorted.length/2);
+  const median=sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+  return {diameter:median,samples};
+}
+
 export default function TheoreticalRun({car,runs}:Props){
   const realRuns=useMemo(()=>car?runs.filter(r=>r.car_id===car.id&&r.final_time_s!=null&&Number(r.final_time_s)>0).sort((a,b)=>new Date(b.created_at??0).getTime()-new Date(a.created_at??0).getTime()):[],[car,runs]);
   const [calibrationRunId,setCalibrationRunId]=useState('');
@@ -21,34 +45,36 @@ export default function TheoreticalRun({car,runs}:Props){
   useEffect(()=>{if(car&&loadedCarId===car.id)try{localStorage.setItem(key(car.id),calibrationRunId);}catch{}},[car?.id,loadedCarId,calibrationRunId]);
   const selectedRun=realRuns.find(r=>r.id===calibrationRunId)??realRuns[0]??null;
   const snapshot=selectedRun?.car_snapshot as (Partial<Car>&{mass_kg?:number|null;grip_rating?:number|null})|undefined;
+  const rollingDiameter=useMemo(()=>inferRollingDiameter(car,selectedRun),[car,selectedRun?.id]);
+  const effectiveWheelDiameter=rollingDiameter.diameter??undefined;
   const calibration=useMemo(()=>{
     if(!car||!selectedRun||!Number.isFinite(Number(selectedRun.final_time_s))||Number(selectedRun.final_time_s)<=0)
       return {coefficient:1,error:'Sélectionne un run avec un temps au mile valide.',baseTime:null as number|null};
     const calibrationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
     const target=Number(selectedRun.final_time_s);
     try{
-      const lowResult=simulateMile(calibrationCar,selectedRun.launch_rpm,0.02);
-      const highResult=simulateMile(calibrationCar,selectedRun.launch_rpm,3);
+      const lowResult=simulateMile(calibrationCar,selectedRun.launch_rpm,0.02,effectiveWheelDiameter);
+      const highResult=simulateMile(calibrationCar,selectedRun.launch_rpm,3,effectiveWheelDiameter);
       if(!(lowResult.theoreticalTimeS>=target&&highResult.theoreticalTimeS<=target))
-        return {coefficient:1,error:'Le temps réel est hors de la plage de calibration (coefficient 0,02 à 3).',baseTime:simulateMile(calibrationCar,selectedRun.launch_rpm,1).theoreticalTimeS};
+        return {coefficient:1,error:'Le temps réel est hors de la plage de calibration (coefficient 0,02 à 3).',baseTime:simulateMile(calibrationCar,selectedRun.launch_rpm,1,effectiveWheelDiameter).theoreticalTimeS};
       let low=0.02,high=3,best=1;
       for(let i=0;i<55;i++){
         const mid=(low+high)/2;
-        const result=simulateMile(calibrationCar,selectedRun.launch_rpm,mid);
+        const result=simulateMile(calibrationCar,selectedRun.launch_rpm,mid,effectiveWheelDiameter);
         best=mid;
         if(result.theoreticalTimeS>target) low=mid;
         else high=mid;
       }
       return {coefficient:best,error:null,baseTime:simulateMile(calibrationCar,selectedRun.launch_rpm,1).theoreticalTimeS};
     }catch(e){return {coefficient:1,error:e instanceof Error?e.message:'Calibration impossible.',baseTime:null as number|null};}
-  },[car,selectedRun?.id,selectedRun?.final_time_s,selectedRun?.launch_rpm]);
+  },[car,selectedRun?.id,selectedRun?.final_time_s,selectedRun?.launch_rpm,effectiveWheelDiameter]);
   const coefficient=calibration.coefficient;
   const simulation=useMemo<{result:MileSimulation|null;error:string|null}>(()=>{
     if(!car)return {result:null,error:null};
     const simulationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
-    try{return {result:simulateMile(simulationCar,selectedRun?.launch_rpm,coefficient),error:null};}
+    try{return {result:simulateMile(simulationCar,selectedRun?.launch_rpm,coefficient,effectiveWheelDiameter),error:null};}
     catch(e){return {result:null,error:e instanceof Error?e.message:'Erreur inconnue pendant la simulation.'};}
-  },[car,selectedRun?.id,selectedRun?.launch_rpm,coefficient]);
+  },[car,selectedRun?.id,selectedRun?.launch_rpm,coefficient,effectiveWheelDiameter]);
   const sim=simulation.result;
   const actual=selectedRun?.final_time_s==null?null:Number(selectedRun.final_time_s);
   const snapshotMissing=!!selectedRun&&(!snapshot?.mass_kg||!snapshot?.grip_rating);
@@ -76,6 +102,10 @@ export default function TheoreticalRun({car,runs}:Props){
         </div>
         {sim.shifts.length>0&&<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Distance</th><th>Temps</th><th>Vitesse</th><th>Régime avant</th><th>Régime après</th><th>Coupure</th></tr></thead><tbody>{sim.shifts.map(s=><tr key={s.fromGear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-300">{s.fromGear} → {s.toGear}</td><td>{fmt(s.distanceM,1)} m</td><td>{fmt(s.timeS)} s</td><td>{fmt(s.speedKmh,1)} km/h</td><td>{fmt(s.rpmBefore,0)}</td><td>{fmt(s.rpmAfter,0)}</td><td>{fmt(s.cutMs,1)} ms</td></tr>)}</tbody></table></div>}
       </>}
+      <div className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3 text-sm">
+        <p>Diamètre roulant utilisé : <strong className="text-zinc-100">{fmt(effectiveWheelDiameter??car.wheel_diameter_in,2)} pouces</strong></p>
+        {rollingDiameter.diameter!==null?<p className="mt-1 text-xs text-emerald-300">Estimé automatiquement à partir de {rollingDiameter.samples.length} passages réels : {rollingDiameter.samples.map(v=>fmt(v,2)+'″').join(' · ')}. Le diamètre de jante enregistré dans la fiche voiture n'est pas modifié.</p>:<p className="mt-1 text-xs text-zinc-500">{rollingDiameter.samples.length>0?'Pas assez de passages exploitables (2 minimum) :':'Aucune mesure exploitable.'} Utilisation du diamètre renseigné dans la fiche voiture.</p>}
+      </div>
       <div className="grid sm:grid-cols-2 gap-3 text-sm text-zinc-400">
         <p>Masse utilisée : <strong className="text-zinc-200">{car.mass_kg?fmt(car.mass_kg,0)+' kg':'manquante'}</strong></p>
         <p>Adhérence du jeu : <strong className="text-zinc-200">{car.grip_rating?fmt(car.grip_rating,0):'manquante'}</strong></p>
