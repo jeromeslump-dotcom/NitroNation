@@ -1,16 +1,108 @@
 import { useState, type ReactNode } from 'react';
-import type { Car, Run, ShiftPoint } from '../lib/supabase';
+import { supabase, type Car, type Run, type ShiftPoint } from '../lib/supabase';
 import { Plus, Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw } from 'lucide-react';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
-export default function RunAnalyzer({car,runs}:Props) {
+export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
-  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState('');
+  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false);
   function addShift(){if(!car)return;setShifts(s=>[...s,{gear:s.length+1,time_s:0,speed_kmh:0,rpm:0}]);}
   function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
-  function previewRun(){if(!car){setNotice('Sélectionne une voiture avant de préparer un run.');return;}if(!finalTime||!vmax||!arrivalRpm){setNotice('Renseigne le temps au mile, la Vmax réelle et le régime réel à l’arrivée.');return;}setNotice('Run prêt à être enregistré. La sauvegarde et l’instantané complet seront activés après création des tables Supabase.');}
+  async function saveRun() {
+    setNotice('');
+    if (!car) { setNotice('Sélectionne une voiture avant d’enregistrer un run.'); return; }
+    const finalTimeValue = numberOrNull(finalTime);
+    const vmaxValue = numberOrNull(vmax);
+    const arrivalValue = numberOrNull(arrivalRpm);
+    const launchValue = numberOrNull(launchRpm);
+    if (finalTimeValue == null || !Number.isFinite(finalTimeValue) || finalTimeValue <= 0) {
+      setNotice('Renseigne un temps au mile valide et supérieur à zéro.'); return;
+    }
+    if (vmaxValue == null || !Number.isFinite(vmaxValue) || vmaxValue <= 0) {
+      setNotice('Renseigne la Vmax réellement affichée par le jeu.'); return;
+    }
+    if (arrivalValue == null || !Number.isFinite(arrivalValue) || arrivalValue <= 0) {
+      setNotice('Renseigne le régime réel à l’arrivée au mile.'); return;
+    }
+    if (launchValue != null && (!Number.isFinite(launchValue) || launchValue <= 0)) {
+      setNotice('Le régime de lancement doit être supérieur à zéro.'); return;
+    }
+    if (shifts.length > Math.max(0, car.gears_count - 1)) {
+      setNotice('Le nombre de passages dépasse le nombre de rapports de cette voiture.'); return;
+    }
+    if (shifts.some(s => !Number.isFinite(s.time_s) || s.time_s <= 0 || !Number.isFinite(s.speed_kmh) || s.speed_kmh <= 0 || !Number.isFinite(s.rpm ?? 0) || (s.rpm ?? 0) <= 0)) {
+      setNotice('Complète le temps, la vitesse et le régime réel de chaque passage.'); return;
+    }
+
+    setSaving(true);
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) throw new Error('Ta session a expiré. Reconnecte-toi avant d’enregistrer.');
+      const ratios = Array.from({ length: 9 }, (_, i) => {
+        const value = car.ratios?.[i];
+        return value != null && Number.isFinite(value) ? value : null;
+      });
+      const snapshot = {
+        name: car.name,
+        category: car.category ?? 'series',
+        class_code: car.class_code ?? null,
+        power_kw: car.power_kw,
+        torque_nm: car.torque_nm,
+        power_curve: car.power_curve ?? [],
+        gears_count: car.gears_count,
+        final_drive: car.final_drive,
+        ratios,
+        torque_curve: car.torque_curve ?? [],
+        max_ecu_rpm: car.max_ecu_rpm ?? null,
+        shift_time_ms: car.shift_time_ms,
+        wheel_diameter_in: car.wheel_diameter_in
+      };
+      const runPayload = {
+        user_id: user.id,
+        car_id: car.id,
+        label: label.trim() || `Run du ${new Date().toLocaleString('fr-FR')}`,
+        launch_rpm: launchValue,
+        final_time_s: finalTimeValue,
+        vmax_kmh: vmaxValue,
+        arrival_rpm: arrivalValue,
+        gears_count: car.gears_count,
+        final_drive: car.final_drive,
+        ratios,
+        shifts: shifts.map(s => ({ gear: s.gear, time_s: s.time_s, speed_kmh: s.speed_kmh, rpm: s.rpm ?? null })),
+        car_snapshot: snapshot
+      };
+      const { data: savedRun, error: runError } = await supabase.from('runs').insert(runPayload).select('*').single();
+      if (runError) throw runError;
+      if (shifts.length) {
+        const shiftRows = shifts.map((s, i) => ({
+          user_id: user.id,
+          run_id: savedRun.id,
+          shift_index: i + 1,
+          from_gear: s.gear,
+          to_gear: s.gear + 1,
+          elapsed_time_s: s.time_s,
+          speed_kmh: s.speed_kmh,
+          rpm: s.rpm ?? null
+        }));
+        const { error: shiftsError } = await supabase.from('run_shifts').insert(shiftRows);
+        if (shiftsError) {
+          setNotice(`Run enregistré, mais les lignes détaillées de passages n’ont pas pu être indexées : ${shiftsError.message}. Les mesures restent conservées dans le run.`);
+        } else {
+          setNotice('Run enregistré avec succès, instantané complet de la voiture conservé.');
+        }
+      } else {
+        setNotice('Run enregistré avec succès, instantané complet de la voiture conservé.');
+      }
+      await onRunsChanged();
+      setLabel(''); setLaunchRpm(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts([]);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Impossible d’enregistrer ce run.');
+    } finally {
+      setSaving(false);
+    }
+  }
   return <div className="space-y-6">
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
       <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel('');setLaunchRpm('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts([]);setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
@@ -25,12 +117,12 @@ export default function RunAnalyzer({car,runs}:Props) {
       <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-200/80">Vmax et régime à l’arrivée sont deux mesures distinctes : aucune valeur ne sera déduite de l’autre.</div>
       <div className="space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-medium">Mesures à chaque passage</h3><p className="text-xs text-zinc-500">Temps, vitesse et régime moteur réel relevés dans le jeu.</p></div><button onClick={addShift} disabled={!car||shifts.length>=Math.max(0,car.gears_count-1)} className="text-sm text-orange-400 disabled:opacity-40 flex gap-1 items-center"><Plus className="w-4 h-4"/> Passage</button></div>
         {shifts.length===0&&<p className="text-sm text-zinc-500">Ajoute une ligne pour chaque changement de rapport.</p>}
-        {shifts.map((s,i)=><div key={i} className="grid grid-cols-[minmax(65px,0.7fr)_1fr_1fr_1fr_auto] gap-2 items-end"><span className="text-sm text-orange-400 pb-2">{s.gear} → {s.gear+1}</span><label className="text-xs text-zinc-500">Temps (s)<input type="number" step="0.01" value={s.time_s||''} onChange={e=>updateShift(i,'time_s',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Vitesse (km/h)<input type="number" step="0.1" value={s.speed_kmh||''} onChange={e=>updateShift(i,'speed_kmh',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Régime réel<input type="number" step="10" value={s.rpm||''} onChange={e=>updateShift(i,'rpm',e.target.value)} className={input}/></label><button onClick={()=>setShifts(s=>s.filter((_,j)=>j!==i))} className="p-2 text-zinc-500 hover:text-red-400" aria-label="Supprimer"><Trash2 className="w-4 h-4"/></button></div>)}
+        {shifts.map((s,i)=><div key={i} className="grid grid-cols-[minmax(65px,0.7fr)_1fr_1fr_1fr_auto] gap-2 items-end"><span className="text-sm text-orange-400 pb-2">{s.gear} → {s.gear+1}</span><label className="text-xs text-zinc-500">Temps (s)<input type="number" step="0.01" value={s.time_s||''} onChange={e=>updateShift(i,'time_s',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Vitesse (km/h)<input type="number" step="0.1" value={s.speed_kmh||''} onChange={e=>updateShift(i,'speed_kmh',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Régime réel<input type="number" step="10" value={s.rpm||''} onChange={e=>updateShift(i,'rpm',e.target.value)} className={input}/></label><button onClick={()=>setShifts(s=>s.filter((_,j)=>j!==i).map((p,j)=>({...p,gear:j+1})))} className="p-2 text-zinc-500 hover:text-red-400" aria-label="Supprimer"><Trash2 className="w-4 h-4"/></button></div>)}
       </div>
-      <button onClick={previewRun} className="bg-orange-500 hover:bg-orange-400 text-zinc-950 font-semibold rounded-lg py-2.5 px-6 text-sm">Vérifier le run</button>
+      <button onClick={saveRun} disabled={!car||saving} className="bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 px-6 text-sm">{saving?'Enregistrement…':'Enregistrer le run'}</button>
       {notice&&<p className="text-sm text-amber-400 flex gap-2"><CircleAlert className="w-4 h-4 shrink-0"/>{notice}</p>}
     </section>
-    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-semibold">{run.label}</h3><span className="text-xs text-zinc-500">{run.created_at?new Date(run.created_at).toLocaleString('fr-FR'):''}</span></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/></div><p className="text-xs text-zinc-500">Instantané moteur/transmission : {run.car_snapshot?'disponible':'sera inclus dans les nouveaux runs après migration Supabase'}.</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
+    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-semibold">{run.label}</h3><span className="text-xs text-zinc-500">{run.created_at?new Date(run.created_at).toLocaleString('fr-FR'):''}</span></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/></div><p className="text-xs text-zinc-500">Instantané moteur/transmission : {run.car_snapshot?'disponible':'non disponible'}.</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
   </div>;
 }
 function Metric({icon,title,value}:{icon:ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
