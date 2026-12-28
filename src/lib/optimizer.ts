@@ -102,15 +102,9 @@ export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
     notes.push('Aucun retour patinage/cabrage disponible sur le dernier run : première conservée.');
   }
 
-  // Ratios 2..N are spaced independently of first-gear launch calibration.
-  for (let i = 1; i < gearCount; i++) {
-    gears[i] = round3(gears[i - 1] * targetDrop);
-    if (gears[i] < 0.4) throw new Error('Le nombre de rapports et la plage de ratios empêchent un étagement calculé valide.');
-  }
-
-  // Calibrate the overall gearing from the measured arrival RPM, compensating
-  // for the newly calculated last ratio. This is a kinematic correction, not
-  // a full vehicle-dynamics simulation.
+  // Final gear is calibrated to the measured mile-arrival RPM first.
+  // RF is deliberately held constant because changing it also changes launch
+  // torque in every gear; the first gear has its own launch-feedback correction.
   let finalDrive = currentRf;
   let arrivalRpm: number | null = null;
   const measuredArrival = latest?.arrival_rpm == null ? null : Number(latest.arrival_rpm);
@@ -118,17 +112,35 @@ export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
   const oldLastGear = Number(snapshot?.ratios?.[gearCount - 1] ?? currentGears[gearCount - 1]);
   const oldRf = Number(snapshot?.final_drive ?? currentRf);
   const arrivalTargetRpm = round10(limiter - 100);
+  let targetLastGear: number | null = null;
 
   if (measuredArrival && measuredArrival > 0 && oldLastGear > 0 && oldRf > 0) {
-    const correction = (arrivalTargetRpm / measuredArrival) * (oldLastGear / gears[gearCount - 1]);
-    finalDrive = round3(clamp(oldRf * correction, 1, 5));
-    arrivalRpm = round10(measuredArrival * (finalDrive / oldRf) * (gears[gearCount - 1] / oldLastGear));
-    notes.push('RF calibré à partir du régime réellement mesuré à l’arrivée et du dernier rapport recalculé.');
+    targetLastGear = round3(clamp(oldLastGear * (arrivalTargetRpm / measuredArrival) * (oldRf / currentRf), 0.4, 5));
+    notes.push('Dernier rapport recalibré à partir du régime réellement mesuré à la ligne, sans modifier le RF qui agit aussi sur le départ.');
   } else {
-    notes.push('Régime réel d’arrivée absent : RF conservé, car une correction chiffrée serait spéculative.');
+    notes.push('Régime réel d’arrivée absent : dernier rapport et RF conservés comme références, sans correction spéculative.');
+  }
+
+  if (targetLastGear !== null && targetLastGear < gears[0]) {
+    // Spread the available ratio range evenly in logarithmic space so the
+    // intermediate gears do not inherit arbitrary jumps from the old setup.
+    const step = Math.pow(targetLastGear / gears[0], 1 / (gearCount - 1));
+    for (let i = 1; i < gearCount - 1; i++) gears[i] = round3(gears[0] * Math.pow(step, i));
+    gears[gearCount - 1] = targetLastGear;
+    arrivalRpm = round10(measuredArrival! * (finalDrive / oldRf) * (gears[gearCount - 1] / oldLastGear));
+  } else {
+    // Without arrival calibration, use the useful engine band to space the
+    // remaining ratios while preserving a descending gearbox.
+    for (let i = 1; i < gearCount; i++) gears[i] = round3(gears[i - 1] * targetDrop);
+    if (gears.some(r => r < 0.4 || r > 5)) throw new Error('L’étagement calculé sort de la plage de ratios autorisée.');
+  }
+
+  for (let i = 1; i < gearCount; i++) {
+    if (gears[i] >= gears[i - 1]) throw new Error('Les rapports calculés ne sont pas strictement décroissants.');
   }
 
   const cutMs = Number(car.shift_time_ms ?? snapshot?.shift_time_ms ?? 0);
+  const calculatedShiftRpm = round10(limiter - 100 - Math.max(0, cutMs) * 0.2);
   const shifts: ShiftRecommendation[] = gears.slice(0, -1).map((ratio, index) => {
     const next = gears[index + 1];
     // The target RPM is bounded by the vehicle-specific ECU and the measured
