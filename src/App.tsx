@@ -2,127 +2,24 @@ import { useEffect, useState } from 'react';
 import { supabase, type Car, type Run } from './lib/supabase';
 import CarConfig from './components/CarConfig';
 import RunAnalyzer from './components/RunAnalyzer';
-import { Gauge, Wrench } from 'lucide-react';
+import { Gauge, Wrench, LogOut, LockKeyhole } from 'lucide-react';
 
 type Tab = 'config' | 'analysis';
-
+const field = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 export default function App() {
-  const [cars, setCars] = useState<Car[]>([]);
-  const [selectedCarId, setSelectedCarId] = useState<string | null>(null);
-  const [runs, setRuns] = useState<Run[]>([]);
-  const [tab, setTab] = useState<Tab>('config');
-  const [loading, setLoading] = useState(true);
-
-  const selectedCar = cars.find((c) => c.id === selectedCarId) ?? null;
-
-  async function loadCars() {
-    const { data, error } = await supabase.from('cars').select('*').order('created_at');
-    if (!error && data) {
-      setCars(data as Car[]);
-      if (!selectedCarId && data.length > 0) setSelectedCarId((data[0] as Car).id);
-    }
-    setLoading(false);
-  }
-
-  async function loadRuns() {
-    const { data, error } = await supabase.from('runs').select('*').order('created_at');
-    if (!error && data) setRuns(data as Run[]);
-  }
-
-  useEffect(() => {
-    loadCars();
-    loadRuns();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function handleCarSaved(car: Car) {
-    setCars((prev) => {
-      const idx = prev.findIndex((c) => c.id === car.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = car;
-        return next;
-      }
-      return [...prev, car];
-    });
-    setSelectedCarId(car.id);
-  }
-
-  async function handleCarDeleted(id: string) {
-    await supabase.from('cars').delete().eq('id', id);
-    setCars((prev) => prev.filter((c) => c.id !== id));
-    if (selectedCarId === id) setSelectedCarId(cars.find((c) => c.id !== id)?.id ?? null);
-  }
-
-  return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/80 backdrop-blur sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center">
-              <Gauge className="w-6 h-6 text-zinc-950" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold leading-tight">Tuning Boîte de Vitesse</h1>
-              <p className="text-xs text-zinc-400">Assistant de réglages et d'analyse pour vos runs</p>
-            </div>
-          </div>
-          <nav className="flex gap-1 bg-zinc-800 rounded-lg p-1">
-            <button
-              onClick={() => setTab('config')}
-              className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${
-                tab === 'config' ? 'bg-orange-500 text-zinc-950' : 'text-zinc-300 hover:text-white'
-              }`}
-            >
-              <Wrench className="w-4 h-4" /> Réglages
-            </button>
-            <button
-              onClick={() => setTab('analysis')}
-              className={`px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${
-                tab === 'analysis' ? 'bg-orange-500 text-zinc-950' : 'text-zinc-300 hover:text-white'
-              }`}
-            >
-              <Gauge className="w-4 h-4" /> Analyse runs
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        {loading ? (
-          <p className="text-zinc-400">Chargement…</p>
-        ) : (
-          <>
-            <div className="mb-6">
-              <label className="block text-sm text-zinc-400 mb-1">Voiture</label>
-              <select
-                value={selectedCarId ?? ''}
-                onChange={(e) => setSelectedCarId(e.target.value || null)}
-                className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm min-w-56 focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="">— Nouvelle voiture —</option>
-                {cars.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {tab === 'config' && (
-              <CarConfig
-                car={selectedCar}
-                onSaved={handleCarSaved}
-                onDeleted={handleCarDeleted}
-              />
-            )}
-
-            {tab === 'analysis' && (
-              <RunAnalyzer car={selectedCar} runs={runs} onRunsChanged={loadRuns} onCarUpdated={handleCarSaved} />
-            )}
-          </>
-        )}
-      </main>
-    </div>
-  );
+  const [cars,setCars]=useState<Car[]>([]); const [selectedCarId,setSelectedCarId]=useState<string|null>(null); const [runs,setRuns]=useState<Run[]>([]);
+  const [tab,setTab]=useState<Tab>('config'); const [loading,setLoading]=useState(true); const [session,setSession]=useState<any>(null);
+  const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [authMode,setAuthMode]=useState<'login'|'signup'>('login'); const [authMessage,setAuthMessage]=useState('');
+  const selectedCar=cars.find(c=>c.id===selectedCarId)??null;
+  useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));return()=>subscription.unsubscribe();},[]);
+  async function loadCars(){const {data,error}=await supabase.from('cars').select('*').order('created_at');if(!error&&data){setCars(data as Car[]);if(!selectedCarId&&data.length)setSelectedCarId((data[0] as Car).id);} }
+  async function loadRuns(){const {data,error}=await supabase.from('runs').select('*').order('created_at');if(!error&&data)setRuns(data as Run[]);}
+  useEffect(()=>{if(session){setLoading(true);Promise.all([loadCars(),loadRuns()]).finally(()=>setLoading(false));}},[session]);
+  async function authenticate(){setAuthMessage('');if(!email.trim()||!password){setAuthMessage('Renseigne ton e-mail et ton mot de passe.');return;}const result=authMode==='signup'?await supabase.auth.signUp({email:email.trim(),password}):await supabase.auth.signInWithPassword({email:email.trim(),password});if(result.error)setAuthMessage(result.error.message);else if(authMode==='signup'&&!result.data.session)setAuthMessage('Compte créé. Vérifie ton e-mail pour confirmer ton inscription.');}
+  function handleCarSaved(car:Car){setCars(prev=>{const i=prev.findIndex(c=>c.id===car.id);if(i<0)return [...prev,car];const next=[...prev];next[i]=car;return next;});setSelectedCarId(car.id);}
+  async function handleCarDeleted(id:string){await supabase.from('cars').delete().eq('id',id);setCars(prev=>prev.filter(c=>c.id!==id));if(selectedCarId===id)setSelectedCarId(cars.find(c=>c.id!==id)?.id??null);}
+  if(loading)return <div className="min-h-screen bg-zinc-950 text-zinc-400 grid place-items-center">Chargement…</div>;
+  if(!session)return <div className="min-h-screen bg-zinc-950 text-zinc-100 grid place-items-center p-4"><section className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-7 space-y-5"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-orange-500 grid place-items-center"><LockKeyhole className="text-zinc-950"/></div><div><h1 className="text-xl font-bold">NitroNation</h1><p className="text-xs text-zinc-400">Connexion sécurisée</p></div></div><div className="flex bg-zinc-800 rounded-lg p-1"><button onClick={()=>setAuthMode('login')} className={`flex-1 rounded-md py-2 text-sm ${authMode==='login'?'bg-orange-500 text-zinc-950':'text-zinc-300'}`}>Connexion</button><button onClick={()=>setAuthMode('signup')} className={`flex-1 rounded-md py-2 text-sm ${authMode==='signup'?'bg-orange-500 text-zinc-950':'text-zinc-300'}`}>Créer un compte</button></div><label className="block text-sm text-zinc-400">Adresse e-mail<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className={field}/></label><label className="block text-sm text-zinc-400">Mot de passe<input type="password" autoComplete={authMode==='login'?'current-password':'new-password'} value={password} onChange={e=>setPassword(e.target.value)} className={field}/></label><button onClick={authenticate} className="w-full bg-orange-500 hover:bg-orange-400 text-zinc-950 font-semibold rounded-lg py-2.5">{authMode==='login'?'Se connecter':'Créer mon compte'}</button>{authMessage&&<p className="text-sm text-amber-400">{authMessage}</p>}<p className="text-xs text-zinc-500">L’accès est protégé par Supabase Auth. Les règles de sécurité des données seront activées avec le schéma Supabase.</p></section></div>;
+  return <div className="min-h-screen bg-zinc-950 text-zinc-100"><header className="border-b border-zinc-800 bg-zinc-900/80 backdrop-blur sticky top-0 z-10"><div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center"><Gauge className="w-6 h-6 text-zinc-950"/></div><div><h1 className="text-lg font-bold leading-tight">NitroNation</h1><p className="text-xs text-zinc-400">Calculateur de transmission · 1 mile</p></div></div><div className="flex items-center gap-3"><nav className="flex gap-1 bg-zinc-800 rounded-lg p-1"><button onClick={()=>setTab('config')} className={`px-3 py-2 rounded-md text-sm flex items-center gap-2 ${tab==='config'?'bg-orange-500 text-zinc-950':'text-zinc-300'}`}><Wrench className="w-4 h-4"/> Voitures</button><button onClick={()=>setTab('analysis')} className={`px-3 py-2 rounded-md text-sm flex items-center gap-2 ${tab==='analysis'?'bg-orange-500 text-zinc-950':'text-zinc-300'}`}><Gauge className="w-4 h-4"/> Runs</button></nav><button onClick={()=>supabase.auth.signOut()} title="Déconnexion" className="p-2 text-zinc-400 hover:text-white"><LogOut className="w-4 h-4"/></button></div></div></header>
+  <main className="max-w-6xl mx-auto px-4 py-8">{loading?<p className="text-zinc-400">Chargement…</p>:<><div className="mb-6 flex flex-wrap items-end gap-4"><label className="block text-sm text-zinc-400">Voiture<select value={selectedCarId??''} onChange={e=>setSelectedCarId(e.target.value||null)} className={`${field} min-w-64`}><option value="">— Nouvelle voiture —</option>{cars.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><span className="text-xs text-zinc-500">{cars.length} voiture(s) enregistrée(s)</span></div>{tab==='config'&&<CarConfig car={selectedCar} onSaved={handleCarSaved} onDeleted={handleCarDeleted}/ >}{tab==='analysis'&&<RunAnalyzer car={selectedCar} runs={runs} onRunsChanged={loadRuns} onCarUpdated={handleCarSaved}/>}</>}</main></div>;
 }
