@@ -1,0 +1,114 @@
+import type { Car } from './supabase';
+
+export type SimulatedShift = { fromGear:number; toGear:number; distanceM:number; timeS:number; speedKmh:number; rpmBefore:number; rpmAfter:number; cutMs:number };
+export type MileSimulation = { theoreticalTimeS:number; distanceM:number; speedKmh:number; arrivalRpm:number; arrivalGear:number; shifts:SimulatedShift[]; notes:string[]; complete:boolean };
+
+type Point={rpm:number; value:number};
+const MILE_M=1609.344;
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+function interpolate(points:Point[], rpm:number):number|null {
+  const p=points.filter(x=>finite(x.rpm)&&finite(x.value)).sort((a,b)=>a.rpm-b.rpm);
+  if(p.length<2||rpm<p[0].rpm||rpm>p[p.length-1].rpm)return null;
+  for(let i=1;i<p.length;i++) if(rpm<=p[i].rpm){
+    const a=p[i-1],b=p[i],f=(rpm-a.rpm)/(b.rpm-a.rpm);
+    return a.value+(b.value-a.value)*f;
+  }
+  return p[p.length-1].value;
+}
+function validate(car:Car) {
+  const n=Number(car.gears_count), gears=(car.ratios??[]).slice(0,n).map(Number);
+  const torque=(car.torque_curve??[]).map(p=>({rpm:Number(p.rpm),value:Number(p.nm)}));
+  const power=(car.power_curve??[]).map(p=>({rpm:Number(p.rpm),value:Number(p.kw)}));
+  const mass=Number(car.mass_kg),grip=Number(car.grip_rating),rf=Number(car.final_drive),diameter=Number(car.wheel_diameter_in);
+  const errors:string[]=[];
+  if(!Number.isInteger(n)||n<1||n>9)errors.push('Nombre de rapports invalide.');
+  if(gears.length!==n||gears.some(x=>!finite(x)||x<=0))errors.push('Renseigne tous les rapports actifs.');
+  if(!finite(rf)||rf<=0)errors.push('Rapport final manquant ou invalide.');
+  if(!finite(diameter)||diameter<=0)errors.push('Diamètre de roue manquant ou invalide.');
+  if(!finite(mass)||mass<=0)errors.push('Masse du véhicule manquante : renseigne-la dans Voitures.');
+  if(!finite(grip)||grip<=0)errors.push('Adhérence manquante : renseigne-la dans Voitures.');
+  if(torque.length<2)errors.push('Il faut au moins deux points sur la courbe de couple.');
+  if(power.length<2)errors.push('Il faut au moins deux points sur la courbe de puissance.');
+  const ecu=Number(car.max_ecu_rpm);
+  if(!finite(ecu)||ecu<=0)errors.push('Régime maximal ECU manquant.');
+  if(errors.length)throw new Error(errors.join(' '));
+  return {n,gears,torque,power,mass,grip,rf,diameter,ecu};
+}
+function rpmAtSpeed(speedMs:number, totalRatio:number, circumference:number) {
+  return speedMs/circumference*60*totalRatio;
+}
+function forceAt(rpm:number, gear:number, speedMs:number, data:ReturnType<typeof validate>, radius:number):number|null {
+  const t=interpolate(data.torque,rpm), p=interpolate(data.power,rpm);
+  if(t===null||p===null||t<0||p<0)return null;
+  const torqueForce=t*data.rf*gear/radius;
+  if(speedMs<0.25)return torqueForce;
+  const powerForce=p*1000/speedMs;
+  return Math.min(torqueForce,powerForce);
+}
+function findShiftRpm(index:number,data:ReturnType<typeof validate>,radius:number,circumference:number):number {
+  const current=data.gears[index],next=data.gears[index+1];
+  const min=Math.max(...[Math.min(...data.torque.map(p=>p.rpm)),Math.min(...data.power.map(p=>p.rpm))]);
+  const max=Math.min(data.ecu,Math.max(...data.torque.map(p=>p.rpm)),Math.max(...data.power.map(p=>p.rpm)));
+  let previousDiff:number|null=null;
+  for(let rpm=Math.ceil(min/10)*10;rpm<=max-10;rpm+=10){
+    const after=rpm*next/current;
+    const t1=interpolate(data.torque,rpm),t2=interpolate(data.torque,after);
+    if(t1===null||t2===null)continue;
+    const beforeForce=t1*data.rf*current/radius;
+    const afterForce=t2*data.rf*next/radius;
+    const diff=afterForce-beforeForce;
+    if(previousDiff!==null&&previousDiff<0&&diff>=0)return rpm;
+    previousDiff=diff;
+  }
+  return Math.max(min, max-50);
+}
+
+export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulation {
+  const d=validate(car);
+  const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
+  const launchRpm=finite(Number(launchRpmInput))&&Number(launchRpmInput)>0?Number(launchRpmInput):Math.min(d.ecu*0.65,Math.max(...d.torque.map(p=>p.rpm)));
+  const cutMs=Math.max(0,Number(car.shift_time_ms)||0);
+  const shiftLimits=d.gears.map((_,i)=>i<d.n-1?findShiftRpm(i,d,radius,circumference):d.ecu);
+  const notes=[
+    'Modèle longitudinal théorique : force moteur calculée avec le couple, limitée aussi par la puissance disponible.',
+    'La masse et le diamètre des roues sont utilisés directement. La courbe de puissance reste indépendante de la courbe de couple.',
+    'La coupure est modélisée sans force motrice ; faute de résistance connue, la vitesse est supposée constante pendant la coupure.',
+    'La valeur d’adhérence est enregistrée, mais son échelle de jeu n’est pas convertissable en coefficient de friction sans formule connue : aucune limite de traction inventée ne lui est appliquée.',
+    'Traînée aérodynamique et résistance au roulement absentes : la simulation est idéale. Le coefficient unique corrige le temps final, pas la position des passages ni les vitesses.'
+  ];
+  let distance=0,speed=0,time=0,gearIndex=0,steps=0;
+  const shifts:SimulatedShift[]=[];
+  const dt=0.005;
+  const launchLockSpeed=launchRpm*circumference/(60*d.rf*d.gears[0]);
+  while(distance<MILE_M&&time<180&&steps<36000){
+    steps++;
+    const ratio=d.rf*d.gears[gearIndex];
+    const rpm=gearIndex===0&&speed<launchLockSpeed?launchRpm:rpmAtSpeed(speed,ratio,circumference);
+    const maxCurveRpm=Math.min(d.ecu,Math.max(...d.torque.map(p=>p.rpm)),Math.max(...d.power.map(p=>p.rpm)));
+    if(rpm>maxCurveRpm+1)throw new Error(`La simulation atteint ${Math.round(rpm)} tr/min, au-delà des données moteur disponibles (${Math.round(maxCurveRpm)} tr/min). Ajoute les points manquants ou ajuste la transmission.`);
+    if(gearIndex<d.n-1&&rpm>=shiftLimits[gearIndex]){
+      const nextRpm=rpm*d.gears[gearIndex+1]/d.gears[gearIndex];
+      shifts.push({fromGear:gearIndex+1,toGear:gearIndex+2,distanceM:distance,timeS:time,speedKmh:speed*3.6,rpmBefore:rpm,rpmAfter:nextRpm,cutMs});
+      gearIndex++;
+      const cutS=cutMs/1000;
+      distance+=speed*cutS;time+=cutS;
+      if(distance>=MILE_M)break;
+      continue;
+    }
+    const force=forceAt(rpm,d.gears[gearIndex],speed,d,radius);
+    if(force===null)throw new Error(`Courbe moteur insuffisante à ${Math.round(rpm)} tr/min : aucune extrapolation n'est faite.`);
+    const acceleration=force/d.mass;
+    const nextSpeed=speed+acceleration*dt;
+    const nextDistance=distance+(speed+nextSpeed)*0.5*dt;
+    if(nextDistance>=MILE_M){
+      const fraction=(MILE_M-distance)/Math.max(1e-9,nextDistance-distance);
+      const used=dt*fraction;
+      time+=used;speed+=(nextSpeed-speed)*fraction;distance=MILE_M;break;
+    }
+    distance=nextDistance;speed=nextSpeed;time+=dt;
+  }
+  if(distance<MILE_M)throw new Error('La simulation n’atteint pas le mile : vérifie les courbes et les limites moteur.');
+  const finalRatio=d.rf*d.gears[gearIndex];
+  const arrivalRpm=rpmAtSpeed(speed,finalRatio,circumference);
+  return {theoreticalTimeS:time,distanceM:distance,speedKmh:speed*3.6,arrivalRpm,arrivalGear:gearIndex+1,shifts,notes,complete:true};
+}
