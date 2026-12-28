@@ -1,7 +1,8 @@
 import type { Car } from './supabase';
 
 export type SimulatedShift = { fromGear:number; toGear:number; distanceM:number; timeS:number; speedKmh:number; rpmBefore:number; rpmAfter:number; cutMs:number };
-export type MileSimulation = { theoreticalTimeS:number; distanceM:number; speedKmh:number; arrivalRpm:number; arrivalGear:number; shifts:SimulatedShift[]; notes:string[]; complete:boolean };\nexport type AccelerationCalibration = { coefficient:number; intervals:number; measuredMean:number; theoreticalMean:number };
+export type MileSimulation = { theoreticalTimeS:number; distanceM:number; speedKmh:number; arrivalRpm:number; arrivalGear:number; shifts:SimulatedShift[]; notes:string[]; complete:boolean };
+export type AccelerationCalibration = { coefficient:number; intervals:number; measuredMean:number; theoreticalMean:number };
 
 type Point={rpm:number; value:number};
 const MILE_M=1609.344;
@@ -69,7 +70,7 @@ function findShiftRpm(index:number,data:ReturnType<typeof validate>,radius:numbe
  * wheelspin and wheelies are not represented by the current model.
  */
 export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{gear:number;time_s:number;speed_kmh:number}> }):AccelerationCalibration {
-  const d=validate(car);\n  if(!finite(accelerationCoefficient)||accelerationCoefficient<=0)throw new Error('Coefficient d’accélération invalide.');
+  const d=validate(car);
   const shifts=[...(run.shifts??[])].filter(s=>finite(Number(s.gear))&&finite(Number(s.time_s))&&finite(Number(s.speed_kmh)))
     .sort((a,b)=>Number(a.time_s)-Number(b.time_s));
   if(shifts.length<2)throw new Error('Il faut au moins deux mesures de passage dans le run pour comparer les accélérations (la première portion du départ est volontairement exclue).');
@@ -104,6 +105,7 @@ export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{ge
 
 export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationCoefficient=1):MileSimulation {
   const d=validate(car);
+  if(!finite(accelerationCoefficient)||accelerationCoefficient<=0)throw new Error('Coefficient d’accélération invalide.');
   const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
   const launchRpm=finite(Number(launchRpmInput))&&Number(launchRpmInput)>0?Number(launchRpmInput):Math.min(d.ecu*0.65,Math.max(...d.torque.map(p=>p.rpm)));
   const cutMs=Math.max(0,Number(car.shift_time_ms)||0);
@@ -115,7 +117,8 @@ export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationC
     'Le passage est déclenché au croisement des efforts calculés ; si les courbes ne montrent aucun croisement exploitable, le modèle passe 50 tr/min sous la limite disponible.',
     'La durée de coupure est intégrée au temps et à la distance parcourue pendant chaque passage, mais elle ne déplace pas encore le régime de passage optimal.',
     'La valeur d’adhérence est enregistrée, mais son échelle de jeu n’est pas convertissable en coefficient de friction sans formule connue : aucune limite de traction inventée ne lui est appliquée.',
-    `Le coefficient unique d’accélération (${accelerationCoefficient.toFixed(5)}) multiplie la force d’accélération pendant toute la simulation ; les temps, vitesses, distances et passages sont donc recalculés.`,\n    'Traînée aérodynamique et résistance au roulement absentes : le coefficient compense globalement les écarts observés, sans remplacer ces paramètres manquants.'
+    `Le coefficient unique d’accélération (${accelerationCoefficient.toFixed(5)}) multiplie la force d’accélération pendant toute la simulation ; les temps, vitesses, distances et passages sont donc recalculés.`,
+    'Traînée aérodynamique et résistance au roulement absentes : le coefficient compense globalement les écarts observés, sans remplacer ces paramètres manquants.'
   ];
   let distance=0,speed=0,time=0,gearIndex=0,steps=0;
   const shifts:SimulatedShift[]=[];
