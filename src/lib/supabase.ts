@@ -10,7 +10,7 @@ export interface Car {
   power_kw: number | null; torque_nm: number | null; power_curve?: PowerPoint[];
   gears_count: number; final_drive: number | null; ratios: number[];
   torque_curve: TorquePoint[]; max_ecu_rpm?: number | null;
-  shift_time_ms: number | null; wheel_diameter_in: number | null; created_at?: string;
+  shift_time_ms: number | null; wheel_diameter_in: number | null; mass_kg?: number | null; grip_rating?: number | null; created_at?: string;
 }
 export interface ShiftPoint { gear: number; time_s: number; speed_kmh: number; rpm?: number }
 export interface Run {
