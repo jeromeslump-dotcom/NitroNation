@@ -24,6 +24,11 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   const ratios = Array.isArray(snapshot?.ratios) ? snapshot.ratios : [];
   const gearCount = Number(snapshot?.gears_count ?? 0);
   const shifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
+  const passageNumbers = [...new Set(rows.flatMap(run =>
+    (Array.isArray(run.shifts) ? run.shifts : [])
+      .filter(shift => Number.isFinite(Number(shift.gear)) && Number(shift.gear) > 0)
+      .map(shift => Number(shift.gear))
+  ))].sort((a, b) => a - b);
 
   return <div className="space-y-6">
     <section className={panel}>
@@ -60,6 +65,51 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         {shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée pour ce run.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{shifts.map((shift,i)=><tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
+
+    <section className={panel + " space-y-4"}>
+      <div>
+        <h3 className="font-semibold">Comparaison détaillée des passages</h3>
+        <p className="text-xs text-zinc-500 mt-1">Pour chaque changement de rapport, compare le temps écoulé depuis le départ, la vitesse et le régime réellement relevés. Les runs restent identifiés avec leurs réglages propres.</p>
+      </div>
+      {passageNumbers.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage disponible pour cette voiture.</p> : passageNumbers.map(gear => {
+        const entries = rows.flatMap(run => {
+          const shift = (Array.isArray(run.shifts) ? run.shifts : []).find(item => Number(item.gear) === gear);
+          return shift ? [{ run, shift }] : [];
+        });
+        const times = entries.map(entry => Number(entry.shift.time_s)).filter(Number.isFinite);
+        const minTime = times.length ? Math.min(...times) : null;
+        const maxTime = times.length ? Math.max(...times) : null;
+        return <div key={gear} className="rounded-lg border border-zinc-800 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-800/60 px-3 py-2">
+            <h4 className="font-semibold text-orange-400">{gear} → {gear + 1}</h4>
+            <span className="text-xs text-zinc-400">{entries.length} run{entries.length > 1 ? 's' : ''} avec cette mesure{minTime != null && maxTime != null ? ` · écart de ${fmt(maxTime - minTime, 2)} s entre les relevés` : ''}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs min-w-[760px]">
+              <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
+                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps au passage</th><th>Vitesse</th><th>Régime</th><th>RF</th><th>Rapport</th>
+              </tr></thead>
+              <tbody>{entries.map(({run, shift}) => {
+                const runSnapshot = run.car_snapshot;
+                const runRatios = Array.isArray(runSnapshot?.ratios) ? runSnapshot.ratios : [];
+                const ratioFrom = runRatios[gear - 1];
+                const ratioTo = runRatios[gear];
+                const isFastest = minTime != null && Number(shift.time_s) === minTime;
+                return <tr key={run.id} className="border-b border-zinc-800/50 last:border-0">
+                  <td className="px-3 py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-zinc-500 mt-0.5">{dateLabel(run.created_at)} · {fmt(run.final_time_s)} s au mile</span></td>
+                  <td className={`font-mono ${isFastest ? 'text-emerald-400 font-semibold' : ''}`}>{fmt(shift.time_s, 2)} s{isFastest ? ' · plus tôt' : ''}</td>
+                  <td className="font-mono">{fmt(shift.speed_kmh, 1)} km/h</td>
+                  <td className="font-mono">{shift.rpm == null ? '—' : `${fmt(shift.rpm, 0)} tr/min`}</td>
+                  <td className="font-mono">{fmt(runSnapshot?.final_drive ?? null)}</td>
+                  <td className="font-mono">{ratioFrom == null || ratioTo == null ? '—' : `${fmt(ratioFrom)} → ${fmt(ratioTo)}`}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        </div>;
+      })}
+      <p className="text-xs text-zinc-500">« Temps au passage » correspond au temps de course affiché lors du changement de rapport, pas à la durée de coupure. Le relevé le plus tôt n’est pas automatiquement le meilleur : compare aussi la vitesse, le régime et le temps final au mile. Les réglages RF et rapports sont affichés pour éviter de mélanger des configurations différentes.</p>
+    </section>
 
     <section className={panel + " space-y-3"}>
       <div className="flex items-center gap-2"><Settings2 className="w-5 h-5 text-orange-400"/><h3 className="font-semibold">Comparaison de tous les runs</h3></div>
