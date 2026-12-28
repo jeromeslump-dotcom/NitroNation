@@ -24,7 +24,7 @@ export default function TheoreticalRun({car,runs}:Props){
   const calibration=useMemo(()=>{
     if(!car||!selectedRun)return {result:null as ReturnType<typeof deriveAccelerationCoefficient>|null,error:null as string|null};
     try{
-      const calibrationCar:Car={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating};
+      const calibrationCar={...car,...snapshot,mass_kg:snapshot?.mass_kg??car.mass_kg,grip_rating:snapshot?.grip_rating??car.grip_rating} as Car;
       return {result:deriveAccelerationCoefficient(calibrationCar,selectedRun),error:null};
     }catch(e){return {result:null,error:e instanceof Error?e.message:'Calibration impossible.'};}
   },[car,selectedRun?.id]);
@@ -43,7 +43,7 @@ export default function TheoreticalRun({car,runs}:Props){
       <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-orange-400"/><div><h2 className="font-semibold text-lg">Run théorique — {car.name}</h2><p className="text-xs text-zinc-500">Simulation dynamique de 0 à 1 609,344 m · réglage actuel de la voiture</p></div></div>
       {simulation.error?<div className="rounded-lg border border-red-900 bg-red-950/30 p-4 text-sm text-red-200"><div className="flex gap-2 items-center font-medium mb-1"><AlertTriangle className="w-4 h-4"/> Simulation impossible</div>{simulation.error}</div>:sim&&<>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Metric icon={<Timer className="w-4 h-4"/>} label="Temps théorique" value={fmt(sim.theoreticalTimeS)+" s"}/>
+          <Metric icon={<Timer className="w-4 h-4"/>} label="Temps simulé corrigé" value={fmt(sim.theoreticalTimeS)+" s"}/>
           <Metric icon={<Gauge className="w-4 h-4"/>} label="Vitesse à l'arrivée" value={fmt(sim.speedKmh,1)+" km/h"}/>
           <Metric icon={<Activity className="w-4 h-4"/>} label="Régime à l'arrivée" value={fmt(sim.arrivalRpm,0)+" tr/min"}/>
           <Metric icon={<Flag className="w-4 h-4"/>} label="Rapport à l'arrivée" value={sim.arrivalGear+"e"}/>
@@ -68,12 +68,12 @@ export default function TheoreticalRun({car,runs}:Props){
       {snapshotMissing&&<p className="text-xs text-amber-300">Attention : le run réel sélectionné a été enregistré avant l'ajout de la masse et de l'adhérence dans son instantané. Le coefficient compare donc la simulation actuelle à un run dont ces deux valeurs historiques ne sont pas garanties identiques.</p>}
     </section>
     <section className={panel+" space-y-4"}>
-      <div><h3 className="font-semibold">Calibration — un seul coefficient</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient est calculé en comparant les accélérations mesurées entre les passages et celles du simulateur. La portion de départ est exclue car le patinage et le cabrage ne sont pas encore modélisés.</p></div>
+      <div><h3 className="font-semibold">Calibration — un seul coefficient</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient est calculé en comparant les accélérations mesurées entre les passages et celles du simulateur. La portion de départ est exclue car le patinage et le cabrage ne sont pas encore modélisés. La coupure du passage précédent est retirée du temps de chaque intervalle mesuré.</p></div>
       <label className="block text-sm text-zinc-400">Run réel de référence<select value={selectedRun?.id??''} onChange={e=>setCalibrationRunId(e.target.value)} className={field+" mt-1"} disabled={!realRuns.length}>{realRuns.length?realRuns.map(r=><option key={r.id} value={r.id}>{r.label||'Run sans nom'} · {fmt(r.final_time_s)} s · {r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):''}</option>):<option value="">Aucun run réel</option>}</select></label>
       <div className="grid sm:grid-cols-3 gap-3">
-        <Metric icon={<Timer className="w-4 h-4"/>} label="Temps théorique" value={sim?fmt(sim.theoreticalTimeS)+' s':'—'}/>
+        <Metric icon={<Timer className="w-4 h-4"/>} label="Temps simulé corrigé" value={sim?fmt(sim.theoreticalTimeS)+' s':'—'}/>
         <Metric icon={<Timer className="w-4 h-4"/>} label="Temps réel du jeu" value={actual?fmt(actual)+' s':'—'}/>
-        <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient unique" value={coefficient?fmt(coefficient,5):'—'}/>
+        <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient d’accélération" value={calibration.result?fmt(coefficient,5):'—'}/>
       </div>
       {calibration.result?<div className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 space-y-1"><p className="text-sm text-emerald-300 font-semibold">Coefficient appliqué à chaque accélération : {fmt(coefficient,5)}</p><p className="text-xs text-zinc-400">{calibration.result.intervals} intervalle(s) comparé(s) · accélération moyenne réelle {fmt(calibration.result.measuredMean,2)} m/s² · théorique {fmt(calibration.result.theoreticalMean,2)} m/s². Tous les temps, vitesses, distances et passages sont recalculés avec ce coefficient.</p></div>:<p className="rounded-lg border border-amber-900 bg-amber-950/20 p-3 text-xs text-amber-300">Coefficient non calculable : {calibration.error} La simulation reste affichée sans correction (coefficient 1).</p>}
     </section>
