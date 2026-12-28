@@ -69,11 +69,13 @@ function findShiftRpm(index:number,data:ReturnType<typeof validate>,radius:numbe
  * The launch-to-first-shift interval is intentionally excluded because launch grip,
  * wheelspin and wheelies are not represented by the current model.
  */
-export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{gear:number;time_s:number;speed_kmh:number}> }):AccelerationCalibration {
+export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{gear:number;time_s:number;speed_kmh:number;rpm?:number}> }):AccelerationCalibration {
   const d=validate(car);
-  const shifts=[...(run.shifts??[])].filter(s=>finite(Number(s.gear))&&finite(Number(s.time_s))&&finite(Number(s.speed_kmh)))
-    .sort((a,b)=>Number(a.time_s)-Number(b.time_s));
-  if(shifts.length<2)throw new Error('Il faut au moins deux mesures de passage dans le run pour comparer les accélérations (la première portion du départ est volontairement exclue).');
+  const shifts=[...(run.shifts??[])].filter(s=>
+    finite(Number(s.gear))&&finite(Number(s.time_s))&&finite(Number(s.speed_kmh))&&
+    finite(Number(s.rpm))&&Number(s.rpm)>0
+  ).sort((a,b)=>Number(a.time_s)-Number(b.time_s));
+  if(shifts.length<2)throw new Error('Il faut au moins deux passages avec temps, vitesse et régime moteur réels pour comparer les accélérations. La première portion du départ est volontairement exclue.');
   const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
   const cutS=Math.max(0,Number(car.shift_time_ms)||0)/1000;
   let theoreticalTimeTotal=0,realTimeTotal=0,deltaSpeedTotal=0,count=0;
@@ -83,15 +85,25 @@ export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{ge
     const startSpeed=Number(previous.speed_kmh)/3.6;
     const endSpeed=Number(current.speed_kmh)/3.6;
     const deltaSpeed=endSpeed-startSpeed;
-    const gearIndex=Number(previous.gear); // after a 1→2 shift, the interval is spent in 2nd gear
-    if(elapsed<=0.05||deltaSpeed<=0||!Number.isInteger(gearIndex)||gearIndex<1||gearIndex>=d.n)continue;
-    const ratio=d.gears[gearIndex];
+    // "gear" is the gear being left (1 for 1→2). The interval after
+    // this shift is therefore driven by ratios[gear], the next gear.
+    const fromGear=Number(previous.gear);
+    const gearIndex=fromGear;
+    if(elapsed<=0.05||deltaSpeed<=0||!Number.isInteger(fromGear)||fromGear<1||fromGear>=d.n)continue;
+    if(Number(current.gear)!==fromGear+1)continue;
+    const ratioBefore=d.gears[fromGear-1],ratioAfter=d.gears[gearIndex];
+    // Use the RPM actually recorded at both ends of the interval. This avoids
+    // deriving RPM from wheel_diameter_in, which may be only the rim size.
+    const startRpm=Number(previous.rpm)*ratioAfter/ratioBefore;
+    const endRpm=Number(current.rpm);
+    if(!finite(startRpm)||!finite(endRpm)||startRpm<=0||endRpm<=startRpm)continue;
     const slices=40,deltaPerSlice=deltaSpeed/slices;
     let intervalTheoreticalTime=0,validInterval=true;
     for(let j=0;j<slices;j++){
-      const speed=startSpeed+(j+0.5)*deltaPerSlice;
-      const rpm=rpmAtSpeed(speed,d.rf*ratio,circumference);
-      const force=forceAt(rpm,ratio,speed,d,radius);
+      const fraction=(j+0.5)/slices;
+      const speed=startSpeed+fraction*deltaSpeed;
+      const rpm=startRpm+fraction*(endRpm-startRpm);
+      const force=forceAt(rpm,ratioAfter,speed,d,radius);
       if(force===null){validInterval=false;break;}
       const acceleration=force/d.mass;
       if(!finite(acceleration)||acceleration<=0){validInterval=false;break;}
@@ -103,16 +115,15 @@ export function deriveAccelerationCoefficient(car:Car, run: { shifts?: Array<{ge
     deltaSpeedTotal+=deltaSpeed;
     count++;
   }
-  if(count===0||theoreticalTimeTotal<=0||realTimeTotal<=0)throw new Error('Les passages du run ne permettent pas de calculer un coefficient fiable. Vérifie les temps, vitesses et courbes moteur.');
-  // With acceleration multiplied by C, the theoretical time to cover the
-  // same speed intervals becomes T_theoretical / C. Match it to real time.
+  if(count===0||theoreticalTimeTotal<=0||realTimeTotal<=0)throw new Error('Aucun intervalle exploitable : vérifie que les passages sont consécutifs, que les régimes réels sont renseignés et que les deux courbes couvrent les régimes mesurés après chaque changement.');
+  // With acceleration multiplied by C, theoretical time over the same
+  // speed intervals becomes T_theoretical / C. Match it to real time.
   const coefficient=theoreticalTimeTotal/realTimeTotal;
   if(!finite(coefficient)||coefficient<=0)throw new Error('Le coefficient d’accélération calculé est invalide.');
   const measuredMean=deltaSpeedTotal/realTimeTotal;
   const theoreticalMean=deltaSpeedTotal/theoreticalTimeTotal;
   return {coefficient,intervals:count,measuredMean,theoreticalMean};
 }
-
 export function simulateMile(car:Car, launchRpmInput?:number|null, accelerationCoefficient=1):MileSimulation {
   const d=validate(car);
   if(!finite(accelerationCoefficient)||accelerationCoefficient<=0)throw new Error('Coefficient d’accélération invalide.');
