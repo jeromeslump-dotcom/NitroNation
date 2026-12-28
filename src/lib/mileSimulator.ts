@@ -93,8 +93,13 @@ export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulatio
       shifts.push({fromGear:gearIndex+1,toGear:gearIndex+2,distanceM:distance,timeS:time,speedKmh:speed*3.6,rpmBefore:rpm,rpmAfter:nextRpm,cutMs});
       gearIndex++;
       const cutS=cutMs/1000;
-      distance+=speed*cutS;time+=cutS;
-      if(distance>=MILE_M)break;
+      const cutDistance=speed*cutS;
+      if(distance+cutDistance>=MILE_M&&speed>0){
+        time+=(MILE_M-distance)/speed;
+        distance=MILE_M;
+        break;
+      }
+      distance+=cutDistance;time+=cutS;
       continue;
     }
     let force:number|null;
