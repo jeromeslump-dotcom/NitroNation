@@ -78,10 +78,30 @@ export default function TheoreticalRun({car,runs}:Props){
       {calibration.result?<div className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 space-y-1"><p className="text-sm text-emerald-300 font-semibold">Coefficient appliqué à chaque accélération : {fmt(coefficient,5)}</p><p className="text-xs text-zinc-400">{calibration.result.intervals} intervalle(s) comparé(s) · accélération moyenne réelle {fmt(calibration.result.measuredMean,2)} m/s² · théorique {fmt(calibration.result.theoreticalMean,2)} m/s². Tous les temps, vitesses, distances et passages sont recalculés avec ce coefficient.</p></div>:<p className="rounded-lg border border-amber-900 bg-amber-950/20 p-3 text-xs text-amber-300">Coefficient non calculable : {calibration.error} La simulation reste affichée sans correction (coefficient 1).</p>}
     </section>
     <section className={panel+" space-y-3"}>
-      <h3 className="font-semibold">Runs réels enregistrés</h3>
-      {realRuns.length===0?<p className="text-sm text-zinc-500">Aucun run réel pour cette voiture.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Run</th><th>Temps</th><th>Vmax</th><th>Régime arrivée</th><th>Passages</th></tr></thead><tbody>{realRuns.map(r=><tr key={r.id} className="border-b border-zinc-800/60"><td className="py-2"><span className="font-medium">{r.label||'Run sans nom'}</span><span className="block text-xs text-zinc-500">{r.created_at?new Date(r.created_at).toLocaleString('fr-FR'):''}</span></td><td>{fmt(r.final_time_s)} s</td><td>{r.vmax_kmh==null?'—':fmt(r.vmax_kmh,1)+' km/h'}</td><td>{r.arrival_rpm==null?'—':fmt(r.arrival_rpm,0)+' tr/min'}</td><td>{r.shifts?.length??0}</td></tr>)}</tbody></table></div>}
+      <div><h3 className="font-semibold">Comparaison : simulation / mesure</h3><p className="text-xs text-zinc-500 mt-1">Les résultats calculés sont affichés à côté des valeurs réellement enregistrées pour le run de référence sélectionné.</p></div>
+      {!selectedRun?<p className="text-sm text-zinc-500">Aucun run réel disponible pour effectuer une comparaison.</p>:<>
+        <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Mesure</th><th>Calculée</th><th>Mesurée</th><th>Écart</th></tr></thead><tbody>
+          <CompareRow label="Temps au mile" calculated={sim?.theoreticalTimeS} measured={actual} unit="s"/>
+          <CompareRow label="Vitesse enregistrée / arrivée" calculated={sim?.speedKmh} measured={selectedRun.vmax_kmh==null?null:Number(selectedRun.vmax_kmh)} unit="km/h" digits={1}/>
+          <CompareRow label="Régime à l'arrivée" calculated={sim?.arrivalRpm} measured={selectedRun.arrival_rpm==null?null:Number(selectedRun.arrival_rpm)} unit="tr/min" digits={0}/>
+        </tbody></table></div>
+        <div className="space-y-2"><h4 className="text-sm font-medium">Comparaison des passages</h4>
+          {(!selectedRun.shifts?.length&&!sim?.shifts.length)?<p className="text-xs text-zinc-500">Aucun passage enregistré ou simulé.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[700px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps calculé</th><th>Temps mesuré</th><th>Vitesse calculée</th><th>Vitesse mesurée</th><th>RPM calculé</th><th>RPM mesuré</th></tr></thead><tbody>
+            {Array.from({length:Math.max(sim?.shifts.length??0,selectedRun.shifts?.length??0)},(_,i)=>{
+              const calculated=sim?.shifts[i];
+              const measured=selectedRun.shifts?.find(s=>Number(s.gear)===i+1);
+              return <tr key={i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-300">{i+1} → {i+2}</td><td>{calculated?fmt(calculated.timeS)+' s':'—'}</td><td>{measured?fmt(Number(measured.time_s))+' s':'—'}</td><td>{calculated?fmt(calculated.speedKmh,1)+' km/h':'—'}</td><td>{measured?fmt(Number(measured.speed_kmh),1)+' km/h':'—'}</td><td>{calculated?fmt(calculated.rpmBefore,0):'—'}</td><td>{measured?fmt(Number(measured.rpm),0):'—'}</td></tr>;
+            })}
+          </tbody></table></div>}
+        </div>
+      </>}
     </section>
     {sim&&<section className={panel+" space-y-2"}><h3 className="font-semibold">Hypothèses et limites du modèle</h3><ul className="list-disc pl-5 space-y-1 text-xs text-zinc-400">{sim.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></section>}
   </div>;
+}
+function CompareRow({label,calculated,measured,unit,digits=3}:{label:string;calculated:number|null|undefined;measured:number|null|undefined;unit:string;digits?:number}){
+  const valid=calculated!=null&&measured!=null&&Number.isFinite(Number(calculated))&&Number.isFinite(Number(measured));
+  const delta=valid?Number(calculated)-Number(measured):null;
+  return <tr className="border-b border-zinc-800/60"><td className="py-2">{label}</td><td>{calculated==null?'—':fmt(calculated,digits)+' '+unit}</td><td>{measured==null?'—':fmt(measured,digits)+' '+unit}</td><td className={delta==null?'text-zinc-500':Math.abs(delta)<0.01?'text-emerald-400':'text-amber-300'}>{delta==null?'—':(delta>0?'+':'')+fmt(delta,digits)+' '+unit}</td></tr>;
 }
 function Metric({icon,label,value}:{icon:ReactNode;label:string;value:string}){return <div className="rounded-lg bg-zinc-800/70 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400">{icon}{label}</div><p className="font-mono text-lg mt-1">{value}</p></div>}
