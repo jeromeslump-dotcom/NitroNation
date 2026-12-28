@@ -1,81 +1,79 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Car, Run } from '../lib/supabase';
-import { Activity, Gauge, Timer, Calculator } from 'lucide-react';
+import { Activity, Gauge, Timer, Calculator, Flag, AlertTriangle } from 'lucide-react';
+import { simulateMile, type MileSimulation } from '../lib/mileSimulator';
 
 interface Props { car: Car | null; runs: Run[] }
-const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
-const field = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
-const fmt = (value: number | null | undefined, digits = 3) =>
-  value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(digits).replace('.', ',');
-const storageKey = (carId: string) => `nitronation-simulation-calibration-${carId}`;
+const panel="bg-zinc-900 border border-zinc-800 rounded-xl p-5";
+const field="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
+const fmt=(v:number|null|undefined,d=3)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toFixed(d).replace('.',',');
+const key=(id:string)=>'nitronation-mile-calibration-'+id;
 
-export default function TheoreticalRun({ car, runs }: Props) {
-  const realRuns = useMemo(() => (car ? runs.filter(run =>
-    run.car_id === car.id && run.final_time_s != null &&
-    Number.isFinite(Number(run.final_time_s)) && Number(run.final_time_s) > 0
-  ).sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime()) : []), [car, runs]);
-
-  const [theoreticalTime, setTheoreticalTime] = useState('');
-  const [calibrationRunId, setCalibrationRunId] = useState('');
-
-  useEffect(() => {
-    if (!car) { setTheoreticalTime(''); setCalibrationRunId(''); return; }
-    try {
-      const saved = localStorage.getItem(storageKey(car.id));
-      const parsed = saved ? JSON.parse(saved) : null;
-      setTheoreticalTime(parsed?.theoreticalTime ?? '');
-      setCalibrationRunId(parsed?.calibrationRunId ?? '');
-    } catch {
-      setTheoreticalTime('');
-      setCalibrationRunId('');
-    }
-  }, [car?.id]);
-
-  useEffect(() => {
-    if (!car) return;
-    localStorage.setItem(storageKey(car.id), JSON.stringify({ theoreticalTime, calibrationRunId }));
-  }, [car?.id, theoreticalTime, calibrationRunId]);
-
-  const selectedRun = realRuns.find(run => run.id === calibrationRunId) ?? realRuns[0] ?? null;
-  const simulated = Number(theoreticalTime);
-  const actual = selectedRun?.final_time_s == null ? NaN : Number(selectedRun.final_time_s);
-  const coefficient = simulated > 0 && Number.isFinite(actual) && actual > 0 ? actual / simulated : null;
-
-  if (!car) return <section className={panel}><h2 className="font-semibold text-lg">Simulation du mile</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour afficher sa simulation et ses runs réels.</p></section>;
-
+export default function TheoreticalRun({car,runs}:Props){
+  const realRuns=useMemo(()=>car?runs.filter(r=>r.car_id===car.id&&r.final_time_s!=null&&Number(r.final_time_s)>0).sort((a,b)=>new Date(b.created_at??0).getTime()-new Date(a.created_at??0).getTime()):[],[car,runs]);
+  const [calibrationRunId,setCalibrationRunId]=useState('');
+  useEffect(()=>{
+    if(!car){setCalibrationRunId('');return;}
+    try{setCalibrationRunId(localStorage.getItem(key(car.id))??'');}catch{setCalibrationRunId('');}
+  },[car?.id]);
+  useEffect(()=>{if(car)try{localStorage.setItem(key(car.id),calibrationRunId);}catch{}},[car?.id,calibrationRunId]);
+  const selectedRun=realRuns.find(r=>r.id===calibrationRunId)??realRuns[0]??null;
+  const simulation=useMemo<{result:MileSimulation|null;error:string|null}>(()=>{
+    if(!car)return {result:null,error:null};
+    try{return {result:simulateMile(car,selectedRun?.launch_rpm),error:null};}
+    catch(e){return {result:null,error:e instanceof Error?e.message:'Erreur inconnue pendant la simulation.'};}
+  },[car,selectedRun?.id,selectedRun?.launch_rpm]);
+  const sim=simulation.result;
+  const actual=selectedRun?.final_time_s==null?null:Number(selectedRun.final_time_s);
+  const coefficient=sim&&actual&&actual>0?actual/sim.theoreticalTimeS:null;
+  const adjusted=sim&&coefficient?sim.theoreticalTimeS*coefficient:null;
+  const snapshot=selectedRun?.car_snapshot as (Partial<Car>&{mass_kg?:number|null;grip_rating?:number|null})|undefined;
+  const snapshotMissing=!!selectedRun&&(!snapshot?.mass_kg||!snapshot?.grip_rating);
+  if(!car)return <section className={panel}><h2 className="font-semibold text-lg">Simulation du mile</h2><p className="mt-2 text-sm text-zinc-400">Sélectionne une voiture.</p></section>;
   return <div className="space-y-6">
-    <section className={panel + " space-y-4"}>
-      <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-orange-400"/><div><h2 className="font-semibold text-lg">Run théorique — {car.name}</h2><p className="text-xs text-zinc-500">Simulation sur 1 609 mètres · modèle physique en préparation</p></div></div>
-      <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-950/50 p-4 space-y-3">
-        <p className="text-sm text-zinc-300">Le calcul du parcours (distance, accélération, vitesse et passages) n'est pas encore branché. En attendant, tu peux saisir le temps issu d'un calcul théorique pour vérifier le coefficient unique avec un run réel.</p>
-        <label className="block text-sm text-zinc-400">Temps théorique simulé (secondes)
-          <input type="number" min="0" step="0.001" value={theoreticalTime} onChange={event => setTheoreticalTime(event.target.value)} placeholder="Ex. : temps calculé par le futur simulateur" className={field + " mt-1"}/>
-        </label>
-        <div className="grid sm:grid-cols-3 gap-3">
-          <Metric icon={<Timer className="w-4 h-4"/>} label="Temps théorique" value={simulated > 0 ? `${fmt(simulated)} s` : 'En attente'}/>
-          <Metric icon={<Gauge className="w-4 h-4"/>} label="Temps réel de référence" value={selectedRun ? `${fmt(actual)} s` : 'Aucun run'}/>
-          <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient unique" value={coefficient == null ? '—' : fmt(coefficient, 5)}/>
+    <section className={panel+" space-y-4"}>
+      <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-orange-400"/><div><h2 className="font-semibold text-lg">Run théorique — {car.name}</h2><p className="text-xs text-zinc-500">Simulation dynamique de 0 à 1 609,344 m · réglage actuel de la voiture</p></div></div>
+      {simulation.error?<div className="rounded-lg border border-red-900 bg-red-950/30 p-4 text-sm text-red-200"><div className="flex gap-2 items-center font-medium mb-1"><AlertTriangle className="w-4 h-4"/> Simulation impossible</div>{simulation.error}</div>:sim&&<>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Metric icon={<Timer className="w-4 h-4"/>} label="Temps théorique" value={fmt(sim.theoreticalTimeS)+" s"}/>
+          <Metric icon={<Gauge className="w-4 h-4"/>} label="Vitesse à l'arrivée" value={fmt(sim.speedKmh,1)+" km/h"}/>
+          <Metric icon={<Activity className="w-4 h-4"/>} label="Régime à l'arrivée" value={fmt(sim.arrivalRpm,0)+" tr/min"}/>
+          <Metric icon={<Flag className="w-4 h-4"/>} label="Rapport à l'arrivée" value={sim.arrivalGear+"e"}/>
         </div>
-        {coefficient != null && <div className="rounded-lg bg-emerald-950/40 border border-emerald-900 p-3 text-sm">
-          <p className="text-emerald-300 font-medium">Écart simulation / jeu : {fmt((coefficient - 1) * 100, 2)} %</p>
-          <p className="text-xs text-zinc-400 mt-1">Coefficient = temps réel ÷ temps théorique. Il servira à corriger les futurs temps simulés, sans modifier les mesures réelles.</p>
-        </div>}
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4 space-y-3">
+          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-medium">Progression sur le mile</span><span className="text-zinc-500">0 → 1 609,344 m</span></div>
+          <svg viewBox="0 0 900 190" role="img" aria-label="Position théorique des changements de rapports sur le mile" className="w-full h-auto">
+            <line x1="42" y1="83" x2="858" y2="83" stroke="#71717a" strokeWidth="5" strokeLinecap="round"/>
+            <circle cx="42" cy="83" r="10" fill="#34d399"/><circle cx="858" cy="83" r="10" fill="#fb923c"/>
+            <text x="42" y="35" fill="#d4d4d8" fontSize="16" textAnchor="start">DÉPART · 0 m</text>
+            <text x="858" y="35" fill="#d4d4d8" fontSize="16" textAnchor="end">ARRIVÉE · 1 609 m</text>
+            {sim.shifts.map((s,i)=>{const x=42+(s.distanceM/1609.344)*816;return <g key={i}><line x1={x} y1="58" x2={x} y2="108" stroke="#f59e0b" strokeWidth="3"/><circle cx={x} cy="83" r="7" fill="#f59e0b"/><text x={x} y={i%2===0?132:158} fill="#fbbf24" fontSize="14" textAnchor="middle">{s.fromGear}→{s.toGear} · {Math.round(s.distanceM)} m</text></g>;})}
+            <text x="42" y="180" fill="#a1a1aa" fontSize="12">Départ</text><text x="858" y="180" fill="#a1a1aa" fontSize="12" textAnchor="end">Mile</text>
+          </svg>
+        </div>
+        {sim.shifts.length>0&&<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Distance</th><th>Temps</th><th>Vitesse</th><th>Régime avant</th><th>Régime après</th><th>Coupure</th></tr></thead><tbody>{sim.shifts.map(s=><tr key={s.fromGear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-300">{s.fromGear} → {s.toGear}</td><td>{fmt(s.distanceM,1)} m</td><td>{fmt(s.timeS)} s</td><td>{fmt(s.speedKmh,1)} km/h</td><td>{fmt(s.rpmBefore,0)}</td><td>{fmt(s.rpmAfter,0)}</td><td>{fmt(s.cutMs,1)} ms</td></tr>)}</tbody></table></div>}
+      </>}
+      <div className="grid sm:grid-cols-2 gap-3 text-sm text-zinc-400">
+        <p>Masse utilisée : <strong className="text-zinc-200">{car.mass_kg?fmt(car.mass_kg,0)+' kg':'manquante'}</strong></p>
+        <p>Adhérence du jeu : <strong className="text-zinc-200">{car.grip_rating?fmt(car.grip_rating,0):'manquante'}</strong></p>
       </div>
-      <label className="block text-sm text-zinc-400">Run réel utilisé pour calculer le coefficient
-        <select value={selectedRun?.id ?? ''} onChange={event => setCalibrationRunId(event.target.value)} className={field + " mt-1"} disabled={realRuns.length === 0}>
-          {realRuns.length === 0 ? <option value="">Aucun run réel enregistré</option> : realRuns.map(run => <option key={run.id} value={run.id}>{run.label || 'Run sans nom'} · {fmt(run.final_time_s)} s · {run.created_at ? new Date(run.created_at).toLocaleDateString('fr-FR') : 'date inconnue'}</option>)}
-        </select>
-      </label>
+      {snapshotMissing&&<p className="text-xs text-amber-300">Attention : le run réel sélectionné a été enregistré avant l'ajout de la masse et de l'adhérence dans son instantané. Le coefficient compare donc la simulation actuelle à un run dont ces deux valeurs historiques ne sont pas garanties identiques.</p>}
     </section>
-
-    <section className={panel + " space-y-3"}>
-      <div><h3 className="font-semibold">Runs réels</h3><p className="text-xs text-zinc-500 mt-1">Historique mesuré dans le jeu. Ces données ne sont jamais remplacées par les estimations.</p></div>
-      {realRuns.length === 0 ? <p className="text-sm text-zinc-500">Aucun run réel avec un temps au mile valide pour cette voiture.</p> : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[620px]"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Run</th><th>Temps au mile</th><th>Vmax</th><th>Régime arrivée</th><th>Passages</th></tr></thead><tbody>{realRuns.map(run => <tr key={run.id} className="border-b border-zinc-800/60"><td className="py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-xs text-zinc-500">{run.created_at ? new Date(run.created_at).toLocaleString('fr-FR') : 'Date inconnue'}</span></td><td className="font-mono">{fmt(run.final_time_s)} s</td><td className="font-mono">{run.vmax_kmh == null ? '—' : `${fmt(run.vmax_kmh, 1)} km/h`}</td><td className="font-mono">{run.arrival_rpm == null ? '—' : `${fmt(run.arrival_rpm, 0)} tr/min`}</td><td className="font-mono">{Array.isArray(run.shifts) ? run.shifts.length : 0}</td></tr>)}</tbody></table></div>}
+    <section className={panel+" space-y-4"}>
+      <div><h3 className="font-semibold">Calibration — un seul coefficient</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient compare le temps théorique au temps réel du run choisi.</p></div>
+      <label className="block text-sm text-zinc-400">Run réel de référence<select value={selectedRun?.id??''} onChange={e=>setCalibrationRunId(e.target.value)} className={field+" mt-1"} disabled={!realRuns.length}>{realRuns.length?realRuns.map(r=><option key={r.id} value={r.id}>{r.label||'Run sans nom'} · {fmt(r.final_time_s)} s · {r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):''}</option>):<option value="">Aucun run réel</option>}</select></label>
+      <div className="grid sm:grid-cols-3 gap-3">
+        <Metric icon={<Timer className="w-4 h-4"/>} label="Temps théorique" value={sim?fmt(sim.theoreticalTimeS)+' s':'—'}/>
+        <Metric icon={<Timer className="w-4 h-4"/>} label="Temps réel du jeu" value={actual?fmt(actual)+' s':'—'}/>
+        <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient unique" value={coefficient?fmt(coefficient,5):'—'}/>
+      </div>
+      {coefficient&&adjusted&&<div className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3"><p className="text-sm text-emerald-300 font-semibold">Temps corrigé estimé : {fmt(adjusted)} s</p><p className="text-xs text-zinc-400 mt-1">Coefficient = temps réel ÷ temps théorique. Il est appliqué uniquement au temps final ; les distances, vitesses et régimes restent ceux du modèle physique.</p></div>}
     </section>
-    <p className="text-xs text-zinc-500">Le coefficient est unique et propre à cette voiture sur cet écran. Pour le moment, le temps théorique est saisi manuellement ; il sera alimenté automatiquement lorsque le simulateur du mile sera développé. Les réglages sont conservés dans ce navigateur.</p>
+    <section className={panel+" space-y-3"}>
+      <h3 className="font-semibold">Runs réels enregistrés</h3>
+      {realRuns.length===0?<p className="text-sm text-zinc-500">Aucun run réel pour cette voiture.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Run</th><th>Temps</th><th>Vmax</th><th>Régime arrivée</th><th>Passages</th></tr></thead><tbody>{realRuns.map(r=><tr key={r.id} className="border-b border-zinc-800/60"><td className="py-2"><span className="font-medium">{r.label||'Run sans nom'}</span><span className="block text-xs text-zinc-500">{r.created_at?new Date(r.created_at).toLocaleString('fr-FR'):''}</span></td><td>{fmt(r.final_time_s)} s</td><td>{r.vmax_kmh==null?'—':fmt(r.vmax_kmh,1)+' km/h'}</td><td>{r.arrival_rpm==null?'—':fmt(r.arrival_rpm,0)+' tr/min'}</td><td>{r.shifts?.length??0}</td></tr>)}</tbody></table></div>}
+    </section>
+    {sim&&<section className={panel+" space-y-2"}><h3 className="font-semibold">Hypothèses et limites du modèle</h3><ul className="list-disc pl-5 space-y-1 text-xs text-zinc-400">{sim.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></section>}
   </div>;
 }
-
-function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return <div className="rounded-lg bg-zinc-800/70 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400">{icon}{label}</div><p className="font-mono text-lg mt-1">{value}</p></div>;
-}
+function Metric({icon,label,value}:{icon:ReactNode;label:string;value:string}){return <div className="rounded-lg bg-zinc-800/70 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400">{icon}{label}</div><p className="font-mono text-lg mt-1">{value}</p></div>}
