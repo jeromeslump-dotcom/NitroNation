@@ -16,6 +16,6 @@ export interface ShiftPoint { gear: number; time_s: number; speed_kmh: number; r
 export interface Run {
   id: string; car_id: string | null; label: string; shifts: ShiftPoint[];
   final_time_s: number | null; vmax_kmh: number | null;
-  launch_rpm?: number | null; arrival_rpm?: number | null; max_ecu_rpm?: number | null;
+  launch_rpm?: number | null; launch_feedback?: 'spin' | 'good' | 'wheelie' | null; arrival_rpm?: number | null; max_ecu_rpm?: number | null;
   car_snapshot?: Partial<Car>; created_at?: string;
 }
