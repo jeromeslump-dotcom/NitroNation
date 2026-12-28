@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
 import { BarChart3, Gauge, Flag, Timer, Trophy, TrendingUp, Settings2 } from 'lucide-react';
 
@@ -22,7 +22,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   const delta = best && latest ? Number(latest.final_time_s) - Number(best.final_time_s) : null;
   const snapshot = best?.car_snapshot;
   const ratios = Array.isArray(snapshot?.ratios) ? snapshot.ratios : [];
-  const gearCount = Number(snapshot?.gears_count ?? best?.gears_count ?? 0);
+  const gearCount = Number(snapshot?.gears_count ?? 0);
   const shifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
 
   return <div className="space-y-6">
@@ -69,7 +69,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   </div>;
 }
 
-function Stat({icon,label,value,detail,tone='normal'}:{icon:React.ReactNode;label:string;value:string;detail:string;tone?:'good'|'normal'}) {
+function Stat({icon,label,value,detail,tone='normal'}:{icon:ReactNode;label:string;value:string;detail:string;tone?:'good'|'normal'}) {
   return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-2">{icon}{label}</div><p className={`text-xl font-bold font-mono ${tone==='good'?'text-emerald-400':''}`}>{value}</p><p className="text-xs text-zinc-500 mt-1 truncate">{detail}</p></div>;
 }
 function Value({label,value}:{label:string;value:string}) { return <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500 mb-1">{label}</p><p className="font-medium break-words">{value}</p></div>; }
