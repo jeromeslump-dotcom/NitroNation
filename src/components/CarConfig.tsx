@@ -5,7 +5,7 @@ import { Plus, Trash2, Save, X, CircleAlert } from 'lucide-react';
 
 interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
-const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null });
+const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null, mass_kg: null, grip_rating: null });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
 
 function CurvePreview<T extends { rpm: number }>(props: { points: T[]; valueKey: keyof T; color: string; unit: string }) {
@@ -112,6 +112,8 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
       max_ecu_rpm: form.max_ecu_rpm ?? null,
       shift_time_ms: form.shift_time_ms,
       wheel_diameter_in: form.wheel_diameter_in,
+      mass_kg: form.mass_kg ?? null,
+      grip_rating: form.grip_rating ?? null,
       updated_at: new Date().toISOString()
     };
 
@@ -147,6 +149,10 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
         </div>
         <CurveEditor title="Courbe de puissance" unit="Puissance (kW)" color="text-emerald-400" points={form.power_curve ?? []} valueKey="kw" onChange={p=>set('power_curve',p)}/>
         <CurveEditor title="Courbe de couple" unit="Couple (Nm)" color="text-orange-400" points={form.torque_curve ?? []} valueKey="nm" onChange={p=>set('torque_curve',p)}/>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="text-sm text-zinc-400">Masse (kg)<input type="number" step="1" min="1" value={form.mass_kg ?? ''} onChange={e=>set('mass_kg',num(e.target.value))} placeholder="Ex. 1576" className={input}/></label>
+          <label className="text-sm text-zinc-400">Adhérence<input type="number" step="any" min="0" value={form.grip_rating ?? ''} onChange={e=>set('grip_rating',num(e.target.value))} placeholder="Valeur affichée par le jeu" className={input}/></label>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <label className="text-sm text-zinc-400">Régime Max ECU (tr/min)<input type="number" step="10" value={form.max_ecu_rpm ?? ''} onChange={e=>set('max_ecu_rpm',num(e.target.value))} placeholder="Limite propre au moteur" className={input}/></label>
           <label className="text-sm text-zinc-400">Diamètre de roue (pouces)<input type="number" step="0.1" min="0" value={form.wheel_diameter_in ?? ''} onChange={e=>set('wheel_diameter_in',num(e.target.value))} placeholder="Ex. 15" className={input}/></label>
