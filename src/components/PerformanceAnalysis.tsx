@@ -127,7 +127,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
               <Value label="Rapport final (RF)" value={fmt(proposal.finalDrive)}/>
               <Value label="Lancement du run de référence" value={proposal.launchRpm == null ? '—' : `${fmt(proposal.launchRpm,0)} tr/min`}/>
               <Value label="Régime estimé à l’arrivée" value={proposal.arrivalRpm == null ? 'Non calculable sans mesure' : `${fmt(proposal.arrivalRpm,0)} tr/min`}/>
-              <Value label="Meilleur temps théorique calibré" value={`${fmt(proposal.mileTime)} s`}/><Value label="Temps brut simulé" value={`${fmt(proposal.theoreticalTime)} s`}/><Value label="Vitesse estimée à l’arrivée" value={`${fmt(proposal.arrivalSpeedKmh,1)} km/h`}/><Value label="Rapport à l’arrivée" value={`${proposal.arrivalGear}e`}/>
+              <Value label="Temps simulé avec accélération corrigée" value={`${fmt(proposal.mileTime)} s`}/><Value label="Temps brut simulé" value={`${fmt(proposal.theoreticalTime)} s`}/><Value label="Vitesse estimée à l’arrivée" value={`${fmt(proposal.arrivalSpeedKmh,1)} km/h`}/><Value label="Rapport à l’arrivée" value={`${proposal.arrivalGear}e`}/>
             </div>
             <div>
               <p className="text-xs text-zinc-500 mb-2">Nouvelle boîte calculée par simulation (RF et rapports actifs)</p>
@@ -141,7 +141,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
             <div className="rounded-lg bg-zinc-800/50 p-3 text-xs text-zinc-300 space-y-2">
               <p className="font-semibold">Méthode et diagnostics{proposal.calibrationRun ? ` · calibré sur ${proposal.calibrationRun}` : ''}</p>
               {proposal.notes.map((note, i) => <p key={i}>• {note}</p>)}
-              <p className="text-emerald-300">Le temps brut provient de la simulation physique de cette nouvelle transmission sur 1 609,344 m. Le temps calibré applique ensuite le coefficient du meilleur run réel, identique pour toutes les configurations. La traînée et la résistance au roulement ne sont pas encore modélisées.</p>
+              <p className="text-emerald-300">Le temps brut est calculé sans correction. Le temps corrigé est recalculé en appliquant le coefficient d’accélération issu des passages réellement mesurés : les vitesses, distances, temps et positions des changements de rapports sont donc tous recalculés. Le même coefficient est conservé pour chaque configuration testée.</p>
             </div>
           </>;
         } catch (error) {
