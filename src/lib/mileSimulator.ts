@@ -45,7 +45,7 @@ function forceAt(rpm:number, gear:number, speedMs:number, data:ReturnType<typeof
   const powerForce=p*1000/speedMs;
   return Math.min(torqueForce,powerForce);
 }
-function findShiftRpm(index:number,data:ReturnType<typeof validate>,radius:number,circumference:number):number {
+function findShiftRpm(index:number,data:ReturnType<typeof validate>):number {
   const current=data.gears[index],next=data.gears[index+1];
   const min=Math.max(...[Math.min(...data.torque.map(p=>p.rpm)),Math.min(...data.power.map(p=>p.rpm))]);
   const max=Math.min(data.ecu,Math.max(...data.torque.map(p=>p.rpm)),Math.max(...data.power.map(p=>p.rpm)));
@@ -68,7 +68,7 @@ export function simulateMile(car:Car, launchRpmInput?:number|null):MileSimulatio
   const circumference=Math.PI*(d.diameter/39.37007874),radius=circumference/(2*Math.PI);
   const launchRpm=finite(Number(launchRpmInput))&&Number(launchRpmInput)>0?Number(launchRpmInput):Math.min(d.ecu*0.65,Math.max(...d.torque.map(p=>p.rpm)));
   const cutMs=Math.max(0,Number(car.shift_time_ms)||0);
-  const shiftLimits=d.gears.map((_,i)=>i<d.n-1?findShiftRpm(i,d,radius,circumference):d.ecu);
+  const shiftLimits=d.gears.map((_,i)=>i<d.n-1?findShiftRpm(i,d):d.ecu);
   const notes=[
     'Modèle longitudinal théorique : force moteur calculée avec le couple, limitée aussi par la puissance disponible.',
     'La masse et le diamètre des roues sont utilisés directement. La courbe de puissance reste indépendante de la courbe de couple.',
