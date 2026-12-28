@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
 import { Plus, Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw } from 'lucide-react';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
@@ -10,7 +10,6 @@ export default function RunAnalyzer({car,runs}:Props) {
   function addShift(){if(!car)return;setShifts(s=>[...s,{gear:s.length+1,time_s:0,speed_kmh:0,rpm:0}]);}
   function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
-  const validShifts=shifts.filter(s=>s.time_s>0&&s.speed_kmh>0);
   function previewRun(){if(!car){setNotice('Sélectionne une voiture avant de préparer un run.');return;}if(!finalTime||!vmax||!arrivalRpm){setNotice('Renseigne le temps au mile, la Vmax réelle et le régime réel à l’arrivée.');return;}setNotice('Run prêt à être enregistré. La sauvegarde et l’instantané complet seront activés après création des tables Supabase.');}
   return <div className="space-y-6">
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
@@ -34,4 +33,4 @@ export default function RunAnalyzer({car,runs}:Props) {
     <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-semibold">{run.label}</h3><span className="text-xs text-zinc-500">{run.created_at?new Date(run.created_at).toLocaleString('fr-FR'):''}</span></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/></div><p className="text-xs text-zinc-500">Instantané moteur/transmission : {run.car_snapshot?'disponible':'sera inclus dans les nouveaux runs après migration Supabase'}.</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
   </div>;
 }
-function Metric({icon,title,value}:{icon:React.ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
+function Metric({icon,title,value}:{icon:ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
