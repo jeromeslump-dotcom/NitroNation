@@ -8,6 +8,50 @@ const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 te
 const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
 
+function CurvePreview<T extends { rpm: number }>(props: { points: T[]; valueKey: keyof T; color: string; unit: string }) {
+  const valid = props.points
+    .map(p => ({ rpm: Number(p.rpm), value: Number(p[props.valueKey]) }))
+    .filter(p => Number.isFinite(p.rpm) && Number.isFinite(p.value))
+    .sort((a, b) => a.rpm - b.rpm);
+
+  if (valid.length === 0) {
+    return <div className="rounded-lg border border-dashed border-zinc-700 p-4 text-center text-xs text-zinc-500">La courbe apparaîtra ici dès qu'au moins un point valide sera renseigné.</div>;
+  }
+
+  const width = 640, height = 220, left = 58, right = 18, top = 16, bottom = 38;
+  const minX = Math.min(...valid.map(p => p.rpm));
+  const maxX = Math.max(...valid.map(p => p.rpm));
+  const minY = Math.min(0, ...valid.map(p => p.value));
+  const maxY = Math.max(...valid.map(p => p.value));
+  const xRange = maxX - minX || 1;
+  const yRange = maxY - minY || 1;
+  const x = (v: number) => left + ((v - minX) / xRange) * (width - left - right);
+  const y = (v: number) => top + (1 - (v - minY) / yRange) * (height - top - bottom);
+  const polyline = valid.map(p => `${x(p.rpm)},${y(p.value)}`).join(' ');
+  const ticks = [0, 1, 2, 3].map(i => minY + (maxY - minY) * i / 3);
+
+  return <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-2">
+    <div className="flex items-center justify-between px-2 pt-1 text-xs text-zinc-400">
+      <span>Aperçu de la courbe calculée à partir des points saisis</span>
+      <span>{valid.length} point{valid.length > 1 ? 's' : ''}</span>
+    </div>
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Courbe de ${props.unit} en fonction du régime moteur`} className="w-full h-auto">
+      {ticks.map((tick, i) => <g key={i}>
+        <line x1={left} x2={width-right} y1={y(tick)} y2={y(tick)} stroke="#3f3f46" strokeDasharray="4 4"/>
+        <text x={left-8} y={y(tick)+4} textAnchor="end" fill="#a1a1aa" fontSize="11">{tick.toFixed(0)}</text>
+      </g>)}
+      <line x1={left} x2={width-right} y1={height-bottom} y2={height-bottom} stroke="#71717a"/>
+      <line x1={left} x2={left} y1={top} y2={height-bottom} stroke="#71717a"/>
+      {valid.length > 1 && <polyline points={polyline} fill="none" stroke={props.color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>}
+      {valid.map((p, i) => <g key={i}>
+        <circle cx={x(p.rpm)} cy={y(p.value)} r="4.5" fill={props.color} stroke="#18181b" strokeWidth="1.5"/>
+        <title>{p.rpm.toLocaleString('fr-FR')} tr/min · {p.value.toLocaleString('fr-FR')} {props.unit}</title>
+      </g>)}
+      <text x={(left+width-right)/2} y={height-7} textAnchor="middle" fill="#a1a1aa" fontSize="11">Régime moteur (tr/min)</text>
+    </svg>
+  </div>;
+}
+
 function CurveEditor<T extends { rpm: number }>(props: { title: string; unit: string; color: string; points: T[]; valueKey: keyof T; onChange: (p: T[]) => void }) {
   const { title, unit, color, points, valueKey, onChange } = props;
   const update = (i: number, key: 'rpm' | keyof T, value: string) => onChange(points.map((p,j) => j !== i ? p : ({ ...p, [key]: value === '' ? 0 : Number(value) })));
@@ -20,6 +64,7 @@ function CurveEditor<T extends { rpm: number }>(props: { title: string; unit: st
       <label className="text-xs text-zinc-500">{unit}<input type="number" step="any" value={Number(p[valueKey]) || ''} onChange={e=>update(i,valueKey,e.target.value)} placeholder={unit} className={input}/></label>
       <button type="button" onClick={()=>onChange(points.filter((_,j)=>j!==i))} className="mt-5 p-2 text-zinc-500 hover:text-red-400" aria-label="Supprimer le point"><X className="w-4 h-4"/></button>
     </div>)}
+    <CurvePreview points={points} valueKey={valueKey} color={color.includes('emerald') ? '#34d399' : '#fb923c'} unit={unit.includes('kW') ? 'kW' : 'Nm'} />
   </section>;
 }
 
