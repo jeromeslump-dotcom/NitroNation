@@ -145,7 +145,7 @@ export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
     const next = gears[index + 1];
     // The target RPM is bounded by the vehicle-specific ECU and the measured
     // curve endpoint. Shift cut is surfaced as a real interruption cost.
-    const before = Math.min(shiftRpm, limiter - 50);
+    const before = Math.min(calculatedShiftRpm, limiter - 50);
     return {
       gear: index + 1,
       shiftRpm: before,
@@ -155,7 +155,7 @@ export function optimizeCarSetup(car: Car, runs: Run[]): CarOptimization {
   });
 
   if (latest?.launch_feedback === 'spin' && launchRpmMeasured) {
-    notes.push('Régime de lancement conseillé : baisse de 5 % par rapport aux 4 700 tr/min mesurés.');
+    notes.push(`Régime de lancement conseillé : baisse de 5 % par rapport aux ${round10(launchRpmMeasured)} tr/min mesurés.`);
   }
   if (cutMs > 0) notes.push(`Chaque passage intègre une coupure de ${Math.round(cutMs)} ms ; elle pénalise le temps total et doit être conservée dans les comparaisons.`);
   notes.push('Temps au mile estimé indisponible : les données actuelles ne contiennent ni masse, ni traînée, ni adhérence permettant une simulation temporelle honnête.');
