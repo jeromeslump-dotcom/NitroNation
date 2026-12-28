@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Car, Run } from '../lib/supabase';
 import { Activity, Gauge, Timer, Calculator } from 'lucide-react';
 
@@ -40,7 +40,6 @@ export default function TheoreticalRun({ car, runs }: Props) {
   const simulated = Number(theoreticalTime);
   const actual = selectedRun?.final_time_s == null ? NaN : Number(selectedRun.final_time_s);
   const coefficient = simulated > 0 && Number.isFinite(actual) && actual > 0 ? actual / simulated : null;
-  const calibratedTime = coefficient == null ? null : simulated * coefficient;
 
   if (!car) return <section className={panel}><h2 className="font-semibold text-lg">Simulation du mile</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour afficher sa simulation et ses runs réels.</p></section>;
 
@@ -58,8 +57,8 @@ export default function TheoreticalRun({ car, runs }: Props) {
           <Metric icon={<Calculator className="w-4 h-4"/>} label="Coefficient unique" value={coefficient == null ? '—' : fmt(coefficient, 5)}/>
         </div>
         {coefficient != null && <div className="rounded-lg bg-emerald-950/40 border border-emerald-900 p-3 text-sm">
-          <p className="text-emerald-300 font-medium">Temps corrigé : {fmt(calibratedTime)} s</p>
-          <p className="text-xs text-zinc-400 mt-1">Formule : temps réel du run sélectionné ÷ temps théorique, puis temps théorique × coefficient. Avec ce run de référence, le temps corrigé retrouve son temps réel.</p>
+          <p className="text-emerald-300 font-medium">Écart simulation / jeu : {fmt((coefficient - 1) * 100, 2)} %</p>
+          <p className="text-xs text-zinc-400 mt-1">Coefficient = temps réel ÷ temps théorique. Il servira à corriger les futurs temps simulés, sans modifier les mesures réelles.</p>
         </div>}
       </div>
       <label className="block text-sm text-zinc-400">Run réel utilisé pour calculer le coefficient
@@ -77,6 +76,6 @@ export default function TheoreticalRun({ car, runs }: Props) {
   </div>;
 }
 
-function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return <div className="rounded-lg bg-zinc-800/70 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400">{icon}{label}</div><p className="font-mono text-lg mt-1">{value}</p></div>;
 }
