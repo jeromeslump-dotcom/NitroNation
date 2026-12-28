@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { type Car, type TorquePoint, type PowerPoint, type CarCategory } from '../lib/supabase';
+import { supabase, type Car, type TorquePoint, type PowerPoint, type CarCategory } from '../lib/supabase';
 import { circumferenceFromDiameterIn } from '../lib/gears';
 import { Plus, Trash2, Save, X, CircleAlert } from 'lucide-react';
 
-interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => void }
+interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
@@ -26,13 +26,59 @@ function CurveEditor<T extends { rpm: number }>(props: { title: string; unit: st
 export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   const [form,setForm] = useState<Car>(car ?? emptyCar());
   const [error,setError] = useState('');
+  const [saving,setSaving] = useState(false);
   useEffect(()=>setForm(car ?? emptyCar()),[car]);
   const ratios = Array.from({length:9},(_,i)=>form.ratios?.[i] ?? null);
   const set = (key: keyof Car, value: any) => setForm(f=>({...f,[key]:value}));
   const tireCirc = circumferenceFromDiameterIn(form.wheel_diameter_in ?? 0);
   const categoryLabel = form.category === 'course' ? 'Course' : form.category === 'fun' ? 'Fun' : 'Série';
   const categoryColor = form.category === 'course' ? 'text-orange-400' : form.category === 'fun' ? 'text-emerald-400' : 'text-white';
-  function savePreview() { if (!form.name.trim()) { setError('Renseigne le nom de la voiture.'); return; } setError('La fiche est prête pour vérification. La sauvegarde définitive sera activée après la création des tables Supabase.'); }
+  async function saveCar() {
+    setError('');
+    if (!form.name.trim()) { setError('Renseigne le nom de la voiture.'); return; }
+    if (!Number.isInteger(form.gears_count) || form.gears_count < 1 || form.gears_count > 9) {
+      setError('Le nombre de rapports doit être compris entre 1 et 9.'); return;
+    }
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) { setError('Ta session a expiré. Reconnecte-toi avant d’enregistrer.'); return; }
+
+    const cleanRatios = Array.from({ length: 9 }, (_, i) => {
+      const value = form.ratios?.[i];
+      return value != null && Number.isFinite(value) ? value : null;
+    });
+    const payload = {
+      name: form.name.trim(),
+      category: form.category ?? 'series',
+      class_code: form.class_code ?? null,
+      power_kw: form.power_kw,
+      torque_nm: form.torque_nm,
+      power_curve: form.power_curve ?? [],
+      gears_count: form.gears_count,
+      final_drive: form.final_drive,
+      ratios: cleanRatios,
+      torque_curve: form.torque_curve ?? [],
+      max_ecu_rpm: form.max_ecu_rpm ?? null,
+      shift_time_ms: form.shift_time_ms,
+      wheel_diameter_in: form.wheel_diameter_in,
+      updated_at: new Date().toISOString()
+    };
+
+    setSaving(true);
+    try {
+      const isExisting = !form.id.startsWith('draft-');
+      const result = isExisting
+        ? await supabase.from('cars').update(payload).eq('id', form.id).eq('user_id', user.id).select('*').single()
+        : await supabase.from('cars').insert({ ...payload, user_id: user.id }).select('*').single();
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error('Supabase n’a retourné aucune fiche enregistrée.');
+      onSaved(result.data as Car);
+      setError('Fiche voiture enregistrée avec succès.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Impossible d’enregistrer cette voiture.');
+    } finally {
+      setSaving(false);
+    }
+  }
   return <div className="space-y-6">
     <div className="grid lg:grid-cols-2 gap-6">
       <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
@@ -64,10 +110,10 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
         <label className="block text-sm text-zinc-400">Nombre de rapports utilisés<select value={form.gears_count} onChange={e=>set('gears_count',Number(e.target.value))} className={input}>{Array.from({length:9},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></label>
         <div><div className="flex items-center justify-between mb-2"><h3 className="font-medium">Rapports de boîte</h3><span className="text-xs text-zinc-500">{form.gears_count} rapport{form.gears_count > 1 ? 's' : ''}</span></div><div className="grid sm:grid-cols-2 gap-3">{ratios.slice(0, form.gears_count).map((r,i)=><label key={i} className="text-sm text-zinc-300">Rapport {i+1}<input type="number" step="0.001" value={Number.isFinite(r) ? r : ''} onChange={e=>set('ratios',ratios.map((v,j)=>j===i?(num(e.target.value) ?? Number.NaN):v))} className={input}/></label>)}</div></div>
         <div className="rounded-lg border border-zinc-700 p-3 text-xs text-zinc-400">Seuls les rapports utilisés sont affichés. Les autres valeurs sont conservées et réapparaîtront si tu augmentes le nombre de vitesses.</div>
-        <div className="flex gap-2"><button onClick={savePreview} className="flex-1 bg-orange-500 hover:bg-orange-400 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2"><Save className="w-4 h-4"/> Prévisualiser la fiche</button>{car && <button onClick={()=>onDeleted(car.id)} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm"><Trash2 className="w-4 h-4"/></button>}</div>
+        <div className="flex gap-2"><button onClick={saveCar} disabled={saving} className="flex-1 bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2"><Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button>{car && <button onClick={()=>onDeleted(car.id)} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm"><Trash2 className="w-4 h-4"/></button>}</div>
         {error && <p className="text-sm text-amber-400 flex gap-2 items-start"><CircleAlert className="w-4 h-4 shrink-0"/>{error}</p>}
       </section>
     </div>
-    <div className="text-xs text-zinc-500">Les champs de la nouvelle fiche sont prêts côté interface. La persistance des nouveaux champs sera branchée après validation de cette interface et création du schéma Supabase.</div>
+    <div className="text-xs text-zinc-500">Les fiches sont enregistrées dans ton espace Supabase privé. Les neuf rapports et les deux courbes sont conservés, même si certains rapports ne sont pas actifs.</div>
   </div>;
 }
