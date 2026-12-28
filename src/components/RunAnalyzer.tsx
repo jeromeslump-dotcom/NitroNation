@@ -5,7 +5,7 @@ interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCar
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
-  const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
+  const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
   const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false);
   function addShift(){if(!car)return;setShifts(s=>[...s,{gear:s.length+1,time_s:0,speed_kmh:0,rpm:0}]);}
   function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
@@ -26,6 +26,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     if (arrivalValue == null || !Number.isFinite(arrivalValue) || arrivalValue <= 0) {
       setNotice('Renseigne le régime réel à l’arrivée au mile.'); return;
     }
+    if (!launchFeedback) { setNotice('Indique le comportement observé au départ : patinage, bon ou cabrage.'); return; }
     if (launchValue != null && (!Number.isFinite(launchValue) || launchValue <= 0)) {
       setNotice('Le régime de lancement doit être supérieur à zéro.'); return;
     }
@@ -64,6 +65,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
         car_id: car.id,
         label: label.trim() || `Run du ${new Date().toLocaleString('fr-FR')}`,
         launch_rpm: launchValue,
+        launch_feedback: launchFeedback,
         final_time_s: finalTimeValue,
         vmax_kmh: vmaxValue,
         arrival_rpm: arrivalValue,
@@ -96,7 +98,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
         setNotice('Run enregistré avec succès, instantané complet de la voiture conservé.');
       }
       await onRunsChanged();
-      setLabel(''); setLaunchRpm(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts([]);
+      setLabel(''); setLaunchRpm(''); setLaunchFeedback(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts([]);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Impossible d’enregistrer ce run.');
     } finally {
@@ -105,11 +107,12 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   }
   return <div className="space-y-6">
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel('');setLaunchRpm('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts([]);setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
+      <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel('');setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts([]);setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
       {!car&&<p className="text-sm text-amber-400">Choisis ou crée d’abord une voiture dans Réglages.</p>}
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         <label className="text-sm text-zinc-400">Nom du run<input value={label} onChange={e=>setLabel(e.target.value)} placeholder="Ex. Réglage A" className={input}/></label>
         <label className="text-sm text-zinc-400">Régime de lancement (tr/min)<input type="number" step="10" value={launchRpm} onChange={e=>setLaunchRpm(e.target.value)} placeholder="Tours moteur au départ" className={input}/></label>
+        <fieldset className="text-sm text-zinc-400"><legend>Comportement au départ</legend><div className="flex gap-2 mt-1">{([{value:'spin',label:'Patine'},{value:'good',label:'Bon'},{value:'wheelie',label:'Cabré'}] as const).map(option=><label key={option.value} className={`flex-1 text-center rounded-lg border px-3 py-2 cursor-pointer transition-colors ${launchFeedback===option.value?'border-orange-500 bg-orange-500/15 text-orange-300':'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`}><input type="radio" name="launch-feedback" value={option.value} checked={launchFeedback===option.value} onChange={()=>setLaunchFeedback(option.value)} className="sr-only"/>{option.label}</label>)}</div></fieldset>
         <label className="text-sm text-zinc-400">Temps final au mile (s)<input type="number" step="0.001" value={finalTime} onChange={e=>setFinalTime(e.target.value)} placeholder="Temps réellement affiché" className={input}/></label>
         <label className="text-sm text-zinc-400">Vitesse maximale — Vmax (km/h)<input type="number" step="0.1" value={vmax} onChange={e=>setVmax(e.target.value)} placeholder="Vmax affichée par le jeu" className={input}/></label>
         <label className="text-sm text-zinc-400">Régime réel à l’arrivée au mile (tr/min)<input type="number" step="10" value={arrivalRpm} onChange={e=>setArrivalRpm(e.target.value)} placeholder="Valeur au franchissement de la ligne" className={input}/></label>
@@ -122,7 +125,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       <button onClick={saveRun} disabled={!car||saving} className="bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 px-6 text-sm">{saving?'Enregistrement…':'Enregistrer le run'}</button>
       {notice&&<p className="text-sm text-amber-400 flex gap-2"><CircleAlert className="w-4 h-4 shrink-0"/>{notice}</p>}
     </section>
-    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-semibold">{run.label}</h3><span className="text-xs text-zinc-500">{run.created_at?new Date(run.created_at).toLocaleString('fr-FR'):''}</span></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/></div><p className="text-xs text-zinc-500">Instantané moteur/transmission : {run.car_snapshot?'disponible':'non disponible'}.</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
+    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-semibold">{run.label}</h3><span className="text-xs text-zinc-500">{run.created_at?new Date(run.created_at).toLocaleString('fr-FR'):''}</span></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Comportement au départ" value={run.launch_feedback==='spin'?'Patine':run.launch_feedback==='good'?'Bon':run.launch_feedback==='wheelie'?'Cabré':'Non renseigné'}/></div><p className="text-xs text-zinc-500">Instantané moteur/transmission : {run.car_snapshot?'disponible':'non disponible'}.</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
   </div>;
 }
 function Metric({icon,title,value}:{icon:ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
