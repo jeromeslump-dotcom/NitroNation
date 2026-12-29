@@ -99,6 +99,43 @@ export default function DemultiplicationCalculator() {
     setGears(current => current.map((gear, row) => row === index ? { ...gear, [key]: value } : gear));
   }
 
+  function updateSlider(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: string) {
+    setGears(current => {
+      if (key === 'rf') {
+        // RF is shared by every gear. Keep each DT and recalculate its RB.
+        return current.map(gear => ({ ...gear, rf: value, rb: '' }));
+      }
+      return current.map((gear, row) => {
+        if (row !== index) return gear;
+        if (key === 'rb') return { ...gear, rb: value, dt: '' };
+        if (key === 'dt') return { ...gear, dt: value, rb: '' };
+        return { ...gear, rp: value };
+      });
+    });
+  }
+
+  function resultControl(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: number | null) {
+    if (value === null) return <span className="text-zinc-500">—</span>;
+    const isRpm = key === 'rp';
+    const min = isRpm ? Math.max(1, value - 1000) : Math.max(0.001, value * 0.8);
+    const max = isRpm ? value + 1000 : value * 1.2;
+    const step = isRpm ? 10 : 0.001;
+    return <div className="flex min-w-[145px] flex-col gap-1">
+      <span>{fmt(value, isRpm ? 0 : 3)}</span>
+      <input
+        aria-label={`Ajuster ${key.toUpperCase()} du rapport ${index + 1}`}
+        type="range"
+        min={min}
+        max={Math.max(min + step, max)}
+        step={step}
+        value={value}
+        onChange={event => updateSlider(index, key, event.target.value)}
+        className="w-28 cursor-pointer accent-orange-500"
+        title={`Ajuster ${key.toUpperCase()}`}
+      />
+    </div>;
+  }
+
   function reset() {
     setGearCount(4);
     setGears(Array.from({ length: 4 }, emptyGear));
@@ -135,8 +172,8 @@ export default function DemultiplicationCalculator() {
           </tr></thead>
           <tbody>{rows.map((row, index) => <tr key={row.gear} className="border-b border-zinc-800/60">
             <td className="py-3 pr-3 font-medium text-orange-300">{row.gear}{row.gear === 1 ? 'ʳᵉ' : 'ᵉ'}</td>
-            {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className={'pr-3 py-3 font-mono ' + (row.calculated[key] ? 'text-sky-300' : 'text-zinc-200')}>{fmt(row[key])}</td>)}
-            <td className="py-3 font-mono text-sky-300">{index === 0 ? <span className="text-zinc-500">Départ</span> : fmt(row.rpmAfter, 0) === '—' ? '—' : fmt(row.rpmAfter, 0) + ' tr/min'}</td>
+            {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className={'pr-3 py-3 font-mono ' + (row.calculated[key] ? 'text-sky-300' : 'text-zinc-200')}>{resultControl(index, key, row[key])}</td>)}
+            <td className="py-3 font-mono text-sky-300">{index === 0 ? <span className="text-zinc-500">Départ</span> : row.rpmAfter === null ? <span className="text-zinc-500">—</span> : <div className="flex min-w-[145px] flex-col gap-1"><span>{fmt(row.rpmAfter, 0)} tr/min</span><input aria-label={`Ajuster RP du rapport ${index + 1}`} type="range" min={Math.max(1, row.rpmAfter - 1000)} max={row.rpmAfter + 1000} step={10} value={row.rpmAfter} onChange={event => updateSlider(index, 'rp', event.target.value)} className="w-28 cursor-pointer accent-orange-500" /></div>}</td>
           </tr>)}</tbody>
         </table>
       </div>
