@@ -21,6 +21,7 @@ export default function DemultiplicationCalculator() {
   const [gearCount, setGearCount] = useState(4);
   const [gears, setGears] = useState<GearValues[]>(() => Array.from({ length: 4 }, emptyGear));
   const [shiftRpm, setShiftRpm] = useState('');
+  const [revLimiter, setRevLimiter] = useState('');
 
   const rows = useMemo(() => {
     const shift = read(shiftRpm);
@@ -96,10 +97,31 @@ export default function DemultiplicationCalculator() {
   }
 
   function updateCell(index: number, key: keyof GearValues, value: string) {
+    if (key === 'rp') {
+      const limit = read(revLimiter);
+      const entered = read(value);
+      if (limit !== null && entered !== null) value = String(Math.min(entered, limit));
+    }
     setGears(current => current.map((gear, row) => row === index ? { ...gear, [key]: value } : gear));
   }
 
   function updateSlider(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: string) {
+    if (key === 'rp') {
+      const limit = read(revLimiter);
+      const targetRp = limit === null ? Number(value) : Math.min(Number(value), limit);
+      const previousDt = rows[index - 1]?.dt;
+      const shift = read(shiftRpm);
+      setGears(current => current.map((gear, row) => {
+        if (row !== index) return gear;
+        const next = { ...gear, rp: String(targetRp) };
+        if (previousDt !== null && previousDt !== undefined && shift !== null) {
+          next.dt = String(previousDt * targetRp / shift);
+          next.rb = '';
+        }
+        return next;
+      }));
+      return;
+    }
     setGears(current => {
       if (key === 'rf') {
         // RF is shared by every gear. Keep each DT and recalculate its RB.
@@ -109,7 +131,7 @@ export default function DemultiplicationCalculator() {
         if (row !== index) return gear;
         if (key === 'rb') return { ...gear, rb: value, dt: '' };
         if (key === 'dt') return { ...gear, dt: value, rb: '' };
-        return { ...gear, rp: value };
+        return gear;
       });
     });
   }
@@ -118,7 +140,8 @@ export default function DemultiplicationCalculator() {
     if (value === null) return <span className="text-zinc-500">—</span>;
     const isRpm = key === 'rp';
     const min = isRpm ? Math.max(1, value - 1000) : Math.max(0.001, value * 0.8);
-    const max = isRpm ? value + 1000 : value * 1.2;
+    const limiter = read(revLimiter);
+    const max = isRpm ? (limiter ?? value + 1000) : value * 1.2;
     const step = isRpm ? 10 : 0.001;
     return <div className="flex min-w-[145px] flex-col gap-1">
       <span>{fmt(value, isRpm ? 0 : 3)}</span>
@@ -140,9 +163,10 @@ export default function DemultiplicationCalculator() {
     setGearCount(4);
     setGears(Array.from({ length: 4 }, emptyGear));
     setShiftRpm('');
+    setRevLimiter('');
   }
 
-  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim();
+  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim() || revLimiter.trim();
 
   return <div className="space-y-6">
     <section className={panel + ' space-y-4'}>
@@ -182,9 +206,14 @@ export default function DemultiplicationCalculator() {
 
     <section className={panel + ' space-y-4'}>
       <h3 className="font-semibold">Champs à remplir</h3>
-      <label className="block max-w-xs text-sm text-zinc-400">Régime avant passage (tr/min)
-        <input type="text" inputMode="decimal" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field} placeholder="Ex. : 6200"/>
-      </label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        <label className="block text-sm text-zinc-400">Régime avant passage (tr/min)
+          <input type="text" inputMode="decimal" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field} placeholder="Ex. : 6200"/>
+        </label>
+        <label className="block text-sm text-zinc-400">Rupteur (tr/min)
+          <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 6500"/>
+        </label>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
