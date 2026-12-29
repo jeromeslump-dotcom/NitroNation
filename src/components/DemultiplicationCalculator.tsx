@@ -7,10 +7,10 @@ const fmt = (value: number, digits = 3) => Number.isFinite(value)
   ? value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   : '—';
 
-type GearValues = { rb: string; rf: string; dt: string };
+type GearValues = { rb: string; rf: string; dt: string; rp: string };
 type GearRow = { gear: number; rb: number | null; rf: number | null; dt: number | null; rpmAfter: number | null; calculated: 'rb' | 'rf' | 'dt' | null };
 
-const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '' });
+const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '', rp: '' });
 const read = (value: string): number | null => {
   if (!value.trim()) return null;
   const parsed = Number(value.replace(',', '.'));
@@ -24,33 +24,33 @@ export default function DemultiplicationCalculator() {
 
   const rows = useMemo(() => {
     const shift = read(shiftRpm);
-    const calculated: GearRow[] = gears.map((gear, index) => {
+    const calculated = gears.map((gear, index) => {
       let rb = read(gear.rb);
       let rf = read(gear.rf);
       let dt = read(gear.dt);
       let calculatedCell: GearRow['calculated'] = null;
       const filled = [rb, rf, dt].filter(value => value !== null).length;
-
       if (filled === 2) {
-        if (rb !== null && rf !== null && dt === null) {
-          dt = rb * rf;
-          calculatedCell = 'dt';
-        } else if (rb !== null && dt !== null && rf === null) {
-          rf = dt / rb;
-          calculatedCell = 'rf';
-        } else if (rf !== null && dt !== null && rb === null) {
-          rb = dt / rf;
-          calculatedCell = 'rb';
-        }
+        if (rb !== null && rf !== null && dt === null) { dt = rb * rf; calculatedCell = 'dt'; }
+        else if (rb !== null && dt !== null && rf === null) { rf = dt / rb; calculatedCell = 'rf'; }
+        else if (rf !== null && dt !== null && rb === null) { rb = dt / rf; calculatedCell = 'rb'; }
       }
-
-      return { gear: index + 1, rb, rf, dt, calculatedCell, rpmAfter: null };
+      return { gear: index + 1, rb, rf, dt, calculatedCell, rpmAfter: null as number | null };
     });
+    if (shift) {
+      for (let index = 1; index < calculated.length; index++) {
+        const enteredRp = read(gears[index].rp);
+        const current = calculated[index];
+        const previous = calculated[index - 1];
+        if (!enteredRp) continue;
+        if (current.dt !== null && previous.dt === null) previous.dt = current.dt * shift / enteredRp;
+        else if (current.dt === null && previous.dt !== null) current.dt = previous.dt * enteredRp / shift;
+      }
+    }
     return calculated.map((row, index) => ({
       ...row,
       rpmAfter: index === 0 || !shift || row.dt === null || calculated[index - 1].dt === null
-        ? null
-        : shift * row.dt / (calculated[index - 1].dt as number),
+        ? null : shift * row.dt / (calculated[index - 1].dt as number),
     }));
   }, [gears, shiftRpm]);
 
@@ -69,7 +69,7 @@ export default function DemultiplicationCalculator() {
     setShiftRpm('');
   }
 
-  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim()) || shiftRpm.trim();
+  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim();
 
   return <div className="space-y-6">
     <section className={panel + ' space-y-4'}>
@@ -91,8 +91,8 @@ export default function DemultiplicationCalculator() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
         <p><strong className="text-zinc-200">Fonctionnement :</strong> remplis les cases que tu veux, dans n'importe quel ordre. Dès que deux valeurs d'une même ligne sont connues, la troisième est calculée automatiquement.</p>
         <p>DT = RB × RF · RB = DT ÷ RF · RF = DT ÷ RB.</p>
-        <p>Le RP est calculé avec le régime de passage et les DT des deux rapports concernés. La première ligne correspond au départ.</p>
-        <p>Les cases calculées restent modifiables : une valeur saisie manuellement n'est jamais écrasée.</p>
+        <p>Le RP peut être saisi directement sur chaque rapport à partir de la 2ᵉ. Si un DT voisin est connu, l'autre DT peut être retrouvé automatiquement. La première ligne correspond au départ.</p>
+        <p>Tu peux aussi saisir directement un RP : avec le DT du rapport d'arrivée (ou celui du rapport quitté), le calcul retrouve l'autre DT. Une valeur saisie manuellement n'est jamais écrasée.</p>
       </div>
     </section>
 
@@ -113,13 +113,13 @@ export default function DemultiplicationCalculator() {
                 <input aria-label={`Rapport ${row.gear} ${key.toUpperCase()}`} type="text" inputMode="decimal" value={raw || (isCalculated && value !== null ? String(Number(value.toFixed(6))) : '')} onChange={e => updateCell(index, key, e.target.value)} className={field + (isCalculated ? ' border-sky-700 text-sky-200' : '')} placeholder=""/>
               </td>;
             })}
-            <td className="font-mono">{row.rpmAfter === null ? <span className="text-zinc-500">{index === 0 ? 'Départ' : '—'}</span> : <>{fmt(row.rpmAfter, 0)} tr/min</>}</td>
+            <td className="font-mono">{index === 0 ? <span className="text-zinc-500">Départ</span> : <input aria-label={'Rapport ' + row.gear + ' RP'} type="text" inputMode="decimal" value={gears[index].rp || (row.rpmAfter !== null ? String(Math.round(row.rpmAfter)) : '')} onChange={e => updateCell(index, 'rp', e.target.value)} className={field + (!gears[index].rp && row.rpmAfter !== null ? ' border-sky-700 text-sky-200' : '')} placeholder=""/>}</td>
           </tr>)}</tbody>
         </table>
       </div>
       <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-        <p>Une case bleue est une valeur calculée automatiquement. Pour calculer le RP d'un passage, renseigne le régime avant passage et les DT du rapport quitté et du rapport d'arrivée. Le RP affiché sur la ligne d'arrivée correspond au régime après ce passage.</p>
+        <p>Une case bleue est une valeur calculée automatiquement. Le RP est modifiable. Si tu saisis 5 000 tr/min avec le régime de passage à 6 200 et le DT du rapport d'arrivée connu, le calcul peut retrouver le DT du rapport précédent (ou inversement).</p>
       </div>
       {!hasAnyValue && <p className="text-xs text-zinc-500">Aucune valeur préremplie : commence par n'importe quelle case du tableau.</p>}
     </section>
