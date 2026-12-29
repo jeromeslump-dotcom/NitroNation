@@ -16,13 +16,16 @@ type GearRow = {
 
 export default function DemultiplicationCalculator() {
   const [gearCount, setGearCount] = useState(4);
-  const [finalDrive, setFinalDrive] = useState('3.127');
-  const [launchTotal, setLaunchTotal] = useState('11');
-  const [lastTotal, setLastTotal] = useState('3');
-  const [shiftRpm, setShiftRpm] = useState('6200');
-  const [targetRpm, setTargetRpm] = useState('4800');
+  const [finalDrive, setFinalDrive] = useState('');
+  const [launchTotal, setLaunchTotal] = useState('');
+  const [lastTotal, setLastTotal] = useState('');
+  const [shiftRpm, setShiftRpm] = useState('');
+  const [targetRpm, setTargetRpm] = useState('');
 
   const result = useMemo(() => {
+    const values = [finalDrive, launchTotal, lastTotal, shiftRpm, targetRpm];
+    if (values.every(value => value.trim() === '')) return { rows: [] as GearRow[], error: null as string | null };
+    if (values.some(value => value.trim() === '')) return { rows: [] as GearRow[], error: 'Renseigne les 5 paramètres pour lancer le calcul.' };
     const rf = Number(finalDrive);
     const first = Number(launchTotal);
     const last = Number(lastTotal);
@@ -53,11 +56,11 @@ export default function DemultiplicationCalculator() {
 
   function reset() {
     setGearCount(4);
-    setFinalDrive('3.127');
-    setLaunchTotal('11');
-    setLastTotal('3');
-    setShiftRpm('6200');
-    setTargetRpm('4800');
+    setFinalDrive('');
+    setLaunchTotal('');
+    setLastTotal('');
+    setShiftRpm('');
+    setTargetRpm('');
   }
 
   return <div className="space-y-6">
@@ -90,7 +93,7 @@ export default function DemultiplicationCalculator() {
         </label>
       </div>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
-        <p><strong className="text-zinc-200">Principe :</strong> la 1ʳᵉ est définie séparément pour le départ. Le dernier rapport est défini entre 1 et 3. Les rapports intermédiaires sont calculés en remontant depuis le dernier rapport pour obtenir le régime cible à chaque passage intermédiaire.</p>
+        <p><strong className="text-zinc-200">Principe :</strong> aucun réglage n'est prérempli. Saisis les cinq paramètres pour afficher le tableau calculé.</p>
         <p>DT = RB × RF · RB = DT ÷ RF · régime après passage = régime avant × DT du rapport d'arrivée ÷ DT du rapport quitté.</p>
       </div>
       {result.error && <p className="text-sm text-red-300">{result.error}</p>}
@@ -98,8 +101,8 @@ export default function DemultiplicationCalculator() {
     </section>
 
     <section className={panel + ' space-y-4'}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Résultats calculés</h3><span className="text-xs text-zinc-500">RF commun à tous les rapports : {fmt(rf)}</span></div>
-      <div className="overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Résultats calculés</h3><span className="text-xs text-zinc-500">Les cellules calculées apparaissent dès que les paramètres sont complets.</span></div>
+      {result.rows.length === 0 ? <p className="text-sm text-zinc-500">Le tableau restera vide tant que les paramètres ne sont pas renseignés.</p> : <div className="overflow-x-auto">
         <table className="w-full min-w-[680px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
             <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB — rapport de boîte</th><th className="pr-3">RF</th><th className="pr-3">DT — démultiplication totale</th><th>RP — régime après passage</th>
@@ -111,11 +114,11 @@ export default function DemultiplicationCalculator() {
             <td className="font-mono">{row.rpmAfter === null ? <span className="text-zinc-500">Départ</span> : <>{fmt(row.rpmAfter, 0)} tr/min</>}</td>
           </tr>)}</tbody>
         </table>
-      </div>
-      <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
+      </div>}
+      {result.rows.length > 0 && <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5"/>
         <p>Le régime affiché sur chaque ligne est celui obtenu en entrant dans ce rapport. La 1ʳᵉ correspond au départ ; la 2ᵉ et les suivantes affichent le régime après le passage depuis le rapport précédent. Les valeurs sont calculées sans arrondir les nombres intermédiaires.</p>
-      </div>
+      </div>}
     </section>
   </div>;
 }
