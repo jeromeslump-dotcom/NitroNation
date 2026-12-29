@@ -44,14 +44,14 @@ export default function DemultiplicationCalculator() {
         }
       }
 
-      return {
-        gear: index + 1, rb, rf, dt, calculatedCell,
-        rpmAfter: index === 0 || !shift || !dt || !read(gears[index - 1].dt)
-          ? null
-          : shift * dt / (read(gears[index - 1].dt) as number),
-      };
+      return { gear: index + 1, rb, rf, dt, calculatedCell, rpmAfter: null };
     });
-    return calculated;
+    return calculated.map((row, index) => ({
+      ...row,
+      rpmAfter: index === 0 || !shift || row.dt === null || calculated[index - 1].dt === null
+        ? null
+        : shift * row.dt / (calculated[index - 1].dt as number),
+    }));
   }, [gears, shiftRpm]);
 
   function changeGearCount(count: number) {
