@@ -7,10 +7,10 @@ const fmt = (value: number | null, digits = 3) => value === null || !Number.isFi
   ? '—'
   : value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-type GearValues = { rb: string; rf: string; dt: string; rp: string };
+type GearValues = { rb: string; rf: string; dt: string; rp: string; vmax: string };
 type GearRow = { gear: number; rb: number | null; rf: number | null; dt: number | null; rpmAfter: number | null; calculated: Partial<Record<'rb' | 'rf' | 'dt', boolean>> };
 
-const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '', rp: '' });
+const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '', rp: '', vmax: '' });
 const read = (value: string): number | null => {
   if (!value.trim()) return null;
   const parsed = Number(value.replace(',', '.'));
@@ -26,6 +26,7 @@ export default function DemultiplicationCalculator() {
 
   const rows = useMemo(() => {
     const shift = read(shiftRpm);
+    const referenceSpeed = read(speedAtFiveFive);
     const result: GearRow[] = gears.map((gear, index) => ({
       gear: index + 1,
       rb: read(gear.rb),
@@ -41,6 +42,18 @@ export default function DemultiplicationCalculator() {
       let changed = false;
       // RF is the final-drive ratio: it is common to every gear.
       // Take the first available RF (entered or calculated) and propagate it.
+      // A manually entered Vmax is a target: convert it to DT using the 5/5 reference.
+      if (referenceSpeed !== null) {
+        result.forEach((row, index) => {
+          const targetVmax = read(gears[index].vmax);
+          if (targetVmax !== null) {
+            row.dt = 25 * referenceSpeed / targetVmax;
+            row.rb = null;
+            row.calculated.dt = true;
+            row.calculated.rb = true;
+          }
+        });
+      }
       const sharedRf = result.find(row => row.rf !== null)?.rf ?? null;
       if (sharedRf !== null) {
         for (const row of result) {
@@ -90,7 +103,7 @@ export default function DemultiplicationCalculator() {
       rpmAfter: i === 0 || !shift || row.dt === null || result[i - 1].dt === null
         ? null : shift * row.dt / (result[i - 1].dt as number),
     }));
-  }, [gears, shiftRpm]);
+  }, [gears, shiftRpm, speedAtFiveFive]);
 
   function changeGearCount(count: number) {
     setGearCount(count);
@@ -186,7 +199,7 @@ export default function DemultiplicationCalculator() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
         <p><strong className="text-zinc-200">Calculs :</strong> DT = RB × RF · RB = DT ÷ RF · RF = DT ÷ RB.</p>
         <p>RP = régime avant passage × DT du rapport d'arrivée ÷ DT du rapport précédent.</p>
-        <p>Les valeurs calculées se propagent automatiquement : une valeur trouvée grâce au RP peut aussi compléter RB ou RF sur la même ligne.</p>
+        <p>Les valeurs calculées se propagent automatiquement. Une Vmax saisie avec la vitesse de référence 5/5 permet de calculer DT, puis RB avec RF.</p>
       </div>
     </section>
 
@@ -223,20 +236,20 @@ export default function DemultiplicationCalculator() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th>RP (tr/min)</th>
+            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th className="pr-3">RP (tr/min)</th><th>Vmax (km/h)</th>
           </tr></thead>
           <tbody>{gears.map((gear, index) => <tr key={index} className="border-b border-zinc-800/60">
             <td className="py-2 pr-3 font-medium text-orange-300">{index + 1}{index === 0 ? 'ʳᵉ' : 'ᵉ'}</td>
             {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className="pr-3 py-2">
               <input aria-label={'Rapport ' + (index + 1) + ' ' + key.toUpperCase()} type="text" inputMode="decimal" value={gear[key]} onChange={e => updateCell(index, key, e.target.value)} onBlur={e => { if (key === 'rf' && read(e.target.value) !== null) updateCell(index, 'rf', String(Math.min(5, Math.max(1, read(e.target.value) as number)))); }} className={field} placeholder=""/>
             </td>)}
-            <td className="py-2">{index === 0 ? <span className="text-xs text-zinc-500">Départ</span> : <input aria-label={'Rapport ' + (index + 1) + ' RP'} type="text" inputMode="decimal" value={gear.rp} onChange={e => updateCell(index, 'rp', e.target.value)} className={field} placeholder=""/>}</td>
+            <td className="py-2 pr-3">{index === 0 ? <span className="text-xs text-zinc-500">Départ</span> : <input aria-label={'Rapport ' + (index + 1) + ' RP'} type="text" inputMode="decimal" value={gear.rp} onChange={e => updateCell(index, 'rp', e.target.value)} className={field} placeholder=""/>}</td><td className="py-2"><input aria-label={'Rapport ' + (index + 1) + ' Vmax'} type="text" inputMode="decimal" value={gear.vmax} onChange={e => updateCell(index, 'vmax', e.target.value)} className={field} placeholder=""/></td>
           </tr>)}</tbody>
         </table>
       </div>
       <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-        <p>Tu peux saisir les valeurs dans n'importe quel ordre. Dès que deux cases parmi RB, RF et DT sont renseignées sur une ligne, la troisième est calculée. Pour le RP, indique le régime après passage : avec le régime avant passage et un DT connu, le calcul retrouve le DT voisin.</p>
+        <p>Tu peux saisir les valeurs dans n'importe quel ordre. Dès que deux cases parmi RB, RF et DT sont renseignées sur une ligne, la troisième est calculée. Tu peux aussi saisir une Vmax cible par rapport : avec la vitesse de référence 5/5, le calcul retrouve DT puis RB. Pour le RP, indique le régime après passage : avec le régime avant passage et un DT connu, le calcul retrouve le DT voisin.</p>
       </div>
     </section>
   </div>;
