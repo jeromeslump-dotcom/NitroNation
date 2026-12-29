@@ -2,123 +2,126 @@ import { useMemo, useState } from 'react';
 import { Calculator, Info, RotateCcw } from 'lucide-react';
 
 const panel = 'bg-zinc-900 border border-zinc-800 rounded-xl p-5';
-const field = 'w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500';
+const field = 'w-full min-w-24 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500';
 const fmt = (value: number, digits = 3) => Number.isFinite(value)
   ? value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   : '—';
 
-type GearRow = {
-  gear: number;
-  total: number;
-  ratio: number;
-  rpmAfter: number | null;
+type GearValues = { rb: string; rf: string; dt: string };
+type GearRow = { gear: number; rb: number | null; rf: number | null; dt: number | null; rpmAfter: number | null; calculated: 'rb' | 'rf' | 'dt' | null };
+
+const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '' });
+const read = (value: string): number | null => {
+  if (!value.trim()) return null;
+  const parsed = Number(value.replace(',', '.'));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
 export default function DemultiplicationCalculator() {
   const [gearCount, setGearCount] = useState(4);
-  const [finalDrive, setFinalDrive] = useState('');
-  const [launchTotal, setLaunchTotal] = useState('');
-  const [lastTotal, setLastTotal] = useState('');
+  const [gears, setGears] = useState<GearValues[]>(() => Array.from({ length: 4 }, emptyGear));
   const [shiftRpm, setShiftRpm] = useState('');
-  const [targetRpm, setTargetRpm] = useState('');
 
-  const result = useMemo(() => {
-    const values = [finalDrive, launchTotal, lastTotal, shiftRpm, targetRpm];
-    if (values.every(value => value.trim() === '')) return { rows: [] as GearRow[], error: null as string | null };
-    if (values.some(value => value.trim() === '')) return { rows: [] as GearRow[], error: 'Renseigne les 5 paramètres pour lancer le calcul.' };
-    const rf = Number(finalDrive);
-    const first = Number(launchTotal);
-    const last = Number(lastTotal);
-    const shift = Number(shiftRpm);
-    const target = Number(targetRpm);
-    const valid = [rf, first, last, shift, target].every(Number.isFinite)
-      && rf > 0 && first > 0 && last > 0 && shift > 0 && target > 0;
-    if (!valid) return { rows: [] as GearRow[], error: 'Toutes les valeurs doivent être des nombres positifs.' };
-    if (target >= shift) return { rows: [] as GearRow[], error: 'Le régime cible doit être inférieur au régime avant passage.' };
+  const rows = useMemo(() => {
+    const shift = read(shiftRpm);
+    const calculated: GearRow[] = gears.map((gear, index) => {
+      let rb = read(gear.rb);
+      let rf = read(gear.rf);
+      let dt = read(gear.dt);
+      let calculatedCell: GearRow['calculated'] = null;
+      const filled = [rb, rf, dt].filter(value => value !== null).length;
 
-    const step = shift / target;
-    const totals = Array.from({ length: gearCount }, (_, index) =>
-      index === 0 ? first : last * Math.pow(step, gearCount - 1 - index)
-    );
-    const rows = totals.map((total, index): GearRow => ({
-      gear: index + 1,
-      total,
-      ratio: total / rf,
-      rpmAfter: index === 0 ? null : shift * total / totals[index - 1],
-    }));
-    return { rows, error: null as string | null };
-  }, [gearCount, finalDrive, launchTotal, lastTotal, shiftRpm, targetRpm]);
+      if (filled === 2) {
+        if (rb !== null && rf !== null && dt === null) {
+          dt = rb * rf;
+          calculatedCell = 'dt';
+        } else if (rb !== null && dt !== null && rf === null) {
+          rf = dt / rb;
+          calculatedCell = 'rf';
+        } else if (rf !== null && dt !== null && rb === null) {
+          rb = dt / rf;
+          calculatedCell = 'rb';
+        }
+      }
 
-  const rf = Number(finalDrive);
-  const maxTotal = 3;
-  const last = result.rows[result.rows.length - 1];
-  const overLimit = !!last && last.total > maxTotal + 1e-9;
+      return {
+        gear: index + 1, rb, rf, dt, calculatedCell,
+        rpmAfter: index === 0 || !shift || !dt || !read(gears[index - 1].dt)
+          ? null
+          : shift * dt / (read(gears[index - 1].dt) as number),
+      };
+    });
+    return calculated;
+  }, [gears, shiftRpm]);
+
+  function changeGearCount(count: number) {
+    setGearCount(count);
+    setGears(current => Array.from({ length: count }, (_, index) => current[index] ?? emptyGear()));
+  }
+
+  function updateCell(index: number, key: keyof GearValues, value: string) {
+    setGears(current => current.map((gear, row) => row === index ? { ...gear, [key]: value } : gear));
+  }
 
   function reset() {
     setGearCount(4);
-    setFinalDrive('');
-    setLaunchTotal('');
-    setLastTotal('');
+    setGears(Array.from({ length: 4 }, emptyGear));
     setShiftRpm('');
-    setTargetRpm('');
   }
+
+  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim()) || shiftRpm.trim();
 
   return <div className="space-y-6">
     <section className={panel + ' space-y-4'}>
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-orange-500 grid place-items-center"><Calculator className="w-5 h-5 text-zinc-950"/></div>
-        <div><h2 className="text-lg font-semibold">Calculateur de démultiplication</h2><p className="text-xs text-zinc-500">RB · RF · DT · régime après passage — calculs liés automatiquement</p></div>
+        <div><h2 className="text-lg font-semibold">Calculateur de démultiplication</h2><p className="text-xs text-zinc-500">RB · RF · DT · régime après passage — calculs libres</p></div>
         <button type="button" onClick={reset} className="ml-auto flex items-center gap-2 text-xs text-zinc-400 hover:text-white"><RotateCcw className="w-4 h-4"/> Réinitialiser</button>
       </div>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-2 gap-4">
         <label className="text-sm text-zinc-400">Nombre de rapports
-          <select value={gearCount} onChange={e => setGearCount(Number(e.target.value))} className={field}>
+          <select value={gearCount} onChange={e => changeGearCount(Number(e.target.value))} className={field}>
             {Array.from({ length: 6 }, (_, i) => i + 4).map(n => <option key={n} value={n}>{n} rapports</option>)}
           </select>
         </label>
-        <label className="text-sm text-zinc-400">RF — rapport final
-          <input type="number" min="0.001" step="0.001" value={finalDrive} onChange={e => setFinalDrive(e.target.value)} className={field}/>
-        </label>
-        <label className="text-sm text-zinc-400">DT de 1ʳᵉ — départ
-          <input type="number" min="0.001" step="0.001" value={launchTotal} onChange={e => setLaunchTotal(e.target.value)} className={field}/>
-        </label>
-        <label className="text-sm text-zinc-400">DT du dernier rapport (maximum 3)
-          <input type="number" min="1" max="3" step="0.001" value={lastTotal} onChange={e => setLastTotal(e.target.value)} className={field}/>
-        </label>
         <label className="text-sm text-zinc-400">Régime avant passage (tr/min)
-          <input type="number" min="1" step="10" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field}/>
-        </label>
-        <label className="text-sm text-zinc-400">Régime cible après passage (tr/min)
-          <input type="number" min="1" step="10" value={targetRpm} onChange={e => setTargetRpm(e.target.value)} className={field}/>
+          <input type="text" inputMode="decimal" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field}/>
         </label>
       </div>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
-        <p><strong className="text-zinc-200">Principe :</strong> aucun réglage n'est prérempli. Saisis les cinq paramètres pour afficher le tableau calculé.</p>
-        <p>DT = RB × RF · RB = DT ÷ RF · régime après passage = régime avant × DT du rapport d'arrivée ÷ DT du rapport quitté.</p>
+        <p><strong className="text-zinc-200">Fonctionnement :</strong> remplis les cases que tu veux, dans n'importe quel ordre. Dès que deux valeurs d'une même ligne sont connues, la troisième est calculée automatiquement.</p>
+        <p>DT = RB × RF · RB = DT ÷ RF · RF = DT ÷ RB.</p>
+        <p>Le RP est calculé avec le régime de passage et les DT des deux rapports concernés. La première ligne correspond au départ.</p>
+        <p>Les cases calculées restent modifiables : une valeur saisie manuellement n'est jamais écrasée.</p>
       </div>
-      {result.error && <p className="text-sm text-red-300">{result.error}</p>}
-      {overLimit && <p className="text-sm text-amber-300">La démultiplication du dernier rapport dépasse 3. Réduis sa valeur pour respecter la limite.</p>}
     </section>
 
     <section className={panel + ' space-y-4'}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Résultats calculés</h3><span className="text-xs text-zinc-500">Les cellules calculées apparaissent dès que les paramètres sont complets.</span></div>
-      {result.rows.length === 0 ? <p className="text-sm text-zinc-500">Le tableau restera vide tant que les paramètres ne sont pas renseignés.</p> : <div className="overflow-x-auto">
-        <table className="w-full min-w-[680px] text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Tableau de démultiplication</h3><span className="text-xs text-zinc-500">Toutes les cases numériques sont vides au départ.</span></div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB — rapport de boîte</th><th className="pr-3">RF</th><th className="pr-3">DT — démultiplication totale</th><th>RP — régime après passage</th>
+            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB — rapport de boîte</th><th className="pr-3">RF — rapport final</th><th className="pr-3">DT — démultiplication totale</th><th>RP — régime après passage</th>
           </tr></thead>
-          <tbody>{result.rows.map(row => <tr key={row.gear} className="border-b border-zinc-800/60">
-            <td className="py-3 pr-3 font-medium text-orange-300">{row.gear}{row.gear === 1 ? 'ʳᵉ' : row.gear === 2 ? 'ᵉ' : 'ᵉ'}</td>
-            <td className="pr-3 font-mono">{fmt(row.ratio)}</td><td className="pr-3 font-mono">{fmt(rf)}</td>
-            <td className="pr-3 font-mono">{fmt(row.total)}</td>
-            <td className="font-mono">{row.rpmAfter === null ? <span className="text-zinc-500">Départ</span> : <>{fmt(row.rpmAfter, 0)} tr/min</>}</td>
+          <tbody>{rows.map((row, index) => <tr key={row.gear} className="border-b border-zinc-800/60">
+            <td className="py-3 pr-3 font-medium text-orange-300">{row.gear}{row.gear === 1 ? 'ʳᵉ' : 'ᵉ'}</td>
+            {(['rb', 'rf', 'dt'] as const).map(key => {
+              const raw = gears[index][key];
+              const value = row[key];
+              const isCalculated = row.calculated === key;
+              return <td key={key} className="pr-3 py-2">
+                <input aria-label={`Rapport ${row.gear} ${key.toUpperCase()}`} type="text" inputMode="decimal" value={raw || (isCalculated && value !== null ? String(Number(value.toFixed(6))) : '')} onChange={e => updateCell(index, key, e.target.value)} className={field + (isCalculated ? ' border-sky-700 text-sky-200' : '')} placeholder=""/>
+              </td>;
+            })}
+            <td className="font-mono">{row.rpmAfter === null ? <span className="text-zinc-500">{index === 0 ? 'Départ' : '—'}</span> : <>{fmt(row.rpmAfter, 0)} tr/min</>}</td>
           </tr>)}</tbody>
         </table>
-      </div>}
-      {result.rows.length > 0 && <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
+      </div>
+      <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-        <p>Le régime affiché sur chaque ligne est celui obtenu en entrant dans ce rapport. La 1ʳᵉ correspond au départ ; la 2ᵉ et les suivantes affichent le régime après le passage depuis le rapport précédent. Les valeurs sont calculées sans arrondir les nombres intermédiaires.</p>
-      </div>}
+        <p>Une case bleue est une valeur calculée automatiquement. Pour calculer le RP d'un passage, renseigne le régime avant passage et les DT du rapport quitté et du rapport d'arrivée. Le RP affiché sur la ligne d'arrivée correspond au régime après ce passage.</p>
+      </div>
+      {!hasAnyValue && <p className="text-xs text-zinc-500">Aucune valeur préremplie : commence par n'importe quelle case du tableau.</p>}
     </section>
   </div>;
 }
