@@ -35,8 +35,21 @@ export default function DemultiplicationCalculator() {
 
     // Repeat the two calculation rules so a value found from RP can also
     // complete RB/RF/DT on that row, and then feed the next calculation.
-    for (let pass = 0; pass < gears.length * 3; pass++) {
+    for (let pass = 0; pass < gears.length * 4; pass++) {
       let changed = false;
+      // RF is the final-drive ratio: it is common to every gear.
+      // Take the first available RF (entered or calculated) and propagate it.
+      const sharedRf = result.find(row => row.rf !== null)?.rf ?? null;
+      if (sharedRf !== null) {
+        for (const row of result) {
+          if (row.rf === null) {
+            row.rf = sharedRf;
+            row.calculated.rf = true;
+            changed = true;
+          }
+        }
+      }
+
       for (let i = 0; i < result.length; i++) {
         const row = result[i];
         const count = [row.rb, row.rf, row.dt].filter(v => v !== null).length;
