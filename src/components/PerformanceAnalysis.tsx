@@ -93,7 +93,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs min-w-[760px]">
               <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps de course au passage</th><th>Vitesse</th><th>Régime</th><th>RF</th><th>Rapport</th>
+                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps de course au passage</th><th>Vitesse</th><th>Accélération moyenne</th><th>Régime</th><th>RF</th><th>Rapport</th>
               </tr></thead>
               <tbody>{entries.map(({run, shift}) => {
                 const runSnapshot = run.car_snapshot;
@@ -105,6 +105,19 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
                   <td className="px-3 py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-zinc-500 mt-0.5">{dateLabel(run.created_at)} · {fmt(run.final_time_s)} s au mile</span></td>
                   <td className={`font-mono `}>{fmt(shift.time_s, 2)} s</td>
                   <td className="font-mono">{fmt(shift.speed_kmh, 1)} km/h</td>
+                  <td className="font-mono">{(() => {
+                    const orderedShifts = (Array.isArray(run.shifts) ? run.shifts : [])
+                      .filter(point => Number.isFinite(Number(point.time_s)) && Number.isFinite(Number(point.speed_kmh)))
+                      .sort((a, b) => Number(a.time_s) - Number(b.time_s));
+                    const currentIndex = orderedShifts.findIndex(point => point === shift || (Number(point.gear) === Number(shift.gear) && Number(point.time_s) === Number(shift.time_s)));
+                    const previous = currentIndex > 0 ? orderedShifts[currentIndex - 1] : null;
+                    const elapsed = Number(shift.time_s) - (previous ? Number(previous.time_s) : 0);
+                    const previousSpeed = previous ? Number(previous.speed_kmh) : 0;
+                    const acceleration = elapsed > 0
+                      ? ((Number(shift.speed_kmh) - previousSpeed) / 3.6) / elapsed
+                      : null;
+                    return acceleration == null || !Number.isFinite(acceleration) ? '—' : `${fmt(acceleration, 2)} m/s²`;
+                  })()}</td>
                   <td className="font-mono">{shift.rpm == null ? '—' : `${fmt(shift.rpm, 0)} tr/min`}</td>
                   <td className="font-mono">{fmt(runSnapshot?.final_drive ?? null)}</td>
                   <td className="font-mono">{ratioFrom == null || ratioTo == null ? '—' : `${fmt(ratioFrom)} → ${fmt(ratioTo)}`}</td>
