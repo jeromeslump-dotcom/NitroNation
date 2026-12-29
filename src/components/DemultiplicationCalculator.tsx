@@ -22,6 +22,7 @@ export default function DemultiplicationCalculator() {
   const [gears, setGears] = useState<GearValues[]>(() => Array.from({ length: 4 }, emptyGear));
   const [shiftRpm, setShiftRpm] = useState('');
   const [revLimiter, setRevLimiter] = useState('');
+  const [speedAtFiveFive, setSpeedAtFiveFive] = useState('');
 
   const rows = useMemo(() => {
     const shift = read(shiftRpm);
@@ -124,8 +125,9 @@ export default function DemultiplicationCalculator() {
     }
     setGears(current => {
       if (key === 'rf') {
-        // RF is shared by every gear. Keep each DT and recalculate its RB.
-        return current.map(gear => ({ ...gear, rf: value, rb: '' }));
+        // RF is shared by every gear and restricted to the 1.000–5.000 range.
+        const boundedRf = String(Math.min(5, Math.max(1, Number(value))));
+        return current.map(gear => ({ ...gear, rf: boundedRf, rb: '' }));
       }
       return current.map((gear, row) => {
         if (row !== index) return gear;
@@ -139,9 +141,9 @@ export default function DemultiplicationCalculator() {
   function resultControl(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: number | null) {
     if (value === null) return <span className="text-zinc-500">—</span>;
     const isRpm = key === 'rp';
-    const min = isRpm ? Math.max(1, value - 1000) : Math.max(0.001, value * 0.8);
+    const min = isRpm ? Math.max(1, value - 1000) : key === 'rf' ? 1 : Math.max(0.001, value * 0.8);
     const limiter = read(revLimiter);
-    const max = isRpm ? (limiter ?? value + 1000) : value * 1.2;
+    const max = isRpm ? (limiter ?? value + 1000) : key === 'rf' ? 5 : value * 1.2;
     const step = isRpm ? 10 : 0.001;
     return <div className="flex min-w-[145px] flex-col gap-1">
       <span>{fmt(value, isRpm ? 0 : 3)}</span>
@@ -164,9 +166,10 @@ export default function DemultiplicationCalculator() {
     setGears(Array.from({ length: 4 }, emptyGear));
     setShiftRpm('');
     setRevLimiter('');
+    setSpeedAtFiveFive('');
   }
 
-  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim() || revLimiter.trim();
+  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim() || revLimiter.trim() || speedAtFiveFive.trim();
 
   return <div className="space-y-6">
     <section className={panel + ' space-y-4'}>
@@ -192,12 +195,12 @@ export default function DemultiplicationCalculator() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB — rapport de boîte</th><th className="pr-3">RF — rapport final</th><th className="pr-3">DT — démultiplication totale</th><th>RP — régime après passage</th>
+            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB — rapport de boîte</th><th className="pr-3">RF — rapport final</th><th className="pr-3">DT — démultiplication totale</th><th className="pr-3">RP — régime après passage</th><th>Vmax au rupteur</th>
           </tr></thead>
           <tbody>{rows.map((row, index) => <tr key={row.gear} className="border-b border-zinc-800/60">
             <td className="py-3 pr-3 font-medium text-orange-300">{row.gear}{row.gear === 1 ? 'ʳᵉ' : 'ᵉ'}</td>
             {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className={'pr-3 py-3 font-mono ' + (row.calculated[key] ? 'text-sky-300' : 'text-zinc-200')}>{resultControl(index, key, row[key])}</td>)}
-            <td className="py-3 font-mono text-sky-300">{index === 0 ? <span className="text-zinc-500">Départ</span> : row.rpmAfter === null ? <span className="text-zinc-500">—</span> : <div className="flex min-w-[145px] flex-col gap-1"><span>{fmt(row.rpmAfter, 0)} tr/min</span><input aria-label={`Ajuster RP du rapport ${index + 1}`} type="range" min={Math.max(1, row.rpmAfter - 1000)} max={row.rpmAfter + 1000} step={10} value={row.rpmAfter} onChange={event => updateSlider(index, 'rp', event.target.value)} className="w-28 cursor-pointer accent-orange-500" /></div>}</td>
+            <td className="py-3 font-mono text-sky-300">{index === 0 ? <span className="text-zinc-500">Départ</span> : row.rpmAfter === null ? <span className="text-zinc-500">—</span> : <div className="flex min-w-[145px] flex-col gap-1"><span>{fmt(row.rpmAfter, 0)} tr/min</span><input aria-label={`Ajuster RP du rapport ${index + 1}`} type="range" min={Math.max(1, row.rpmAfter - 1000)} max={row.rpmAfter + 1000} step={10} value={row.rpmAfter} onChange={event => updateSlider(index, 'rp', event.target.value)} className="w-28 cursor-pointer accent-orange-500" /></div>}</td><td className="py-3 font-mono text-emerald-300">{row.dt !== null && read(speedAtFiveFive) !== null ? <>{fmt((read(speedAtFiveFive) as number) * 25 / row.dt, 1)} km/h</> : <span className="text-zinc-500">—</span>}</td>
           </tr>)}</tbody>
         </table>
       </div>
@@ -211,7 +214,10 @@ export default function DemultiplicationCalculator() {
           <input type="text" inputMode="decimal" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field} placeholder="Ex. : 6200"/>
         </label>
         <label className="block text-sm text-zinc-400">Rupteur (tr/min)
-          <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 6500"/>
+          <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 7000"/>
+        </label>
+        <label className="block text-sm text-zinc-400">Vitesse en 5/5 au rupteur (km/h)
+          <input type="text" inputMode="decimal" value={speedAtFiveFive} onChange={e => setSpeedAtFiveFive(e.target.value)} className={field} placeholder="Ex. : 46"/>
         </label>
       </div>
       <div className="overflow-x-auto">
@@ -222,7 +228,7 @@ export default function DemultiplicationCalculator() {
           <tbody>{gears.map((gear, index) => <tr key={index} className="border-b border-zinc-800/60">
             <td className="py-2 pr-3 font-medium text-orange-300">{index + 1}{index === 0 ? 'ʳᵉ' : 'ᵉ'}</td>
             {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className="pr-3 py-2">
-              <input aria-label={'Rapport ' + (index + 1) + ' ' + key.toUpperCase()} type="text" inputMode="decimal" value={gear[key]} onChange={e => updateCell(index, key, e.target.value)} className={field} placeholder=""/>
+              <input aria-label={'Rapport ' + (index + 1) + ' ' + key.toUpperCase()} type="text" inputMode="decimal" value={gear[key]} onChange={e => updateCell(index, key, e.target.value)} onBlur={e => { if (key === 'rf' && read(e.target.value) !== null) updateCell(index, 'rf', String(Math.min(5, Math.max(1, read(e.target.value) as number)))); }} className={field} placeholder=""/>
             </td>)}
             <td className="py-2">{index === 0 ? <span className="text-xs text-zinc-500">Départ</span> : <input aria-label={'Rapport ' + (index + 1) + ' RP'} type="text" inputMode="decimal" value={gear.rp} onChange={e => updateCell(index, 'rp', e.target.value)} className={field} placeholder=""/>}</td>
           </tr>)}</tbody>
