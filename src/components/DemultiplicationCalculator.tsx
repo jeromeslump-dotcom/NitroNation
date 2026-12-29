@@ -43,8 +43,8 @@ export default function DemultiplicationCalculator() {
         const current = calculated[index];
         const previous = calculated[index - 1];
         if (!enteredRp) continue;
-        if (current.dt !== null && previous.dt === null) previous.dt = current.dt * shift / enteredRp;
-        else if (current.dt === null && previous.dt !== null) current.dt = previous.dt * enteredRp / shift;
+        if (current.dt !== null && previous.dt === null) { previous.dt = current.dt * shift / enteredRp; previous.calculatedCell = 'dt'; }
+        else if (current.dt === null && previous.dt !== null) { current.dt = previous.dt * enteredRp / shift; current.calculatedCell = 'dt'; }
       }
     }
     return calculated.map((row, index) => ({
