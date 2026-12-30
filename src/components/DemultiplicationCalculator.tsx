@@ -27,14 +27,18 @@ export default function DemultiplicationCalculator() {
   const rows = useMemo(() => {
     const shift = read(shiftRpm);
     const referenceSpeed = read(speedAtFiveFive);
-    const result: GearRow[] = gears.map((gear, index) => ({
-      gear: index + 1,
-      rb: read(gear.rb),
-      rf: read(gear.rf),
-      dt: read(gear.dt),
-      rpmAfter: null,
-      calculated: {},
-    }));
+    const result: GearRow[] = gears.map((gear, index) => {
+      const hasVmaxTarget = referenceSpeed !== null && read(gear.vmax) !== null;
+      return {
+        gear: index + 1,
+        // A Vmax target determines DT; RF is then used to derive RB.
+        rb: hasVmaxTarget ? null : read(gear.rb),
+        rf: read(gear.rf),
+        dt: hasVmaxTarget ? null : read(gear.dt),
+        rpmAfter: null,
+        calculated: {},
+      };
+    });
 
     // Repeat the two calculation rules so a value found from RP can also
     // complete RB/RF/DT on that row, and then feed the next calculation.
@@ -48,7 +52,6 @@ export default function DemultiplicationCalculator() {
           const targetVmax = read(gears[index].vmax);
           if (targetVmax !== null) {
             row.dt = 25 * referenceSpeed / targetVmax;
-            row.rb = null;
             row.calculated.dt = true;
             row.calculated.rb = true;
           }
@@ -196,7 +199,7 @@ export default function DemultiplicationCalculator() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px] text-sm">
           <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th className="pr-3">RP (tr/min)</th><th>Vmax (km/h)</th>
+            <th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th>Vmax (km/h)</th>
           </tr></thead>
           <tbody>{gears.map((gear, index) => <tr key={index} className="border-b border-zinc-800/60">
             <td className="py-2 pr-3 font-medium text-orange-300">{index + 1}{index === 0 ? 'ʳᵉ' : 'ᵉ'}</td>
