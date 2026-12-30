@@ -29,7 +29,9 @@ const emptyCar = (): Car => ({
 const num = (v: string) => v.trim() === '' ? null : Number(v);
 const curveImageFilename = (name: string, classCode: string, category: CarCategory) => {
   const categoryLabel = category === 'course' ? 'Course' : category === 'fun' ? 'Fun' : 'Série';
-  return `${name.trim()} - ${classCode} - ${categoryLabel}`;
+  // Accepte un nom saisi avec ou sans le suffixe classe/catégorie déjà ajouté.
+  const baseName = name.trim().replace(/\\s-\\s(?:D|C|B1?|A1?|S1?|F)\\s-\\s(?:Série|Course|Fun)$/i, '');
+  return `${baseName} - ${classCode} - ${categoryLabel}`;
 };
 const imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
 
