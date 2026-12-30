@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, type Car, type CarCategory } from '../lib/supabase';
-import { Plus, Trash2, Save, CircleAlert } from 'lucide-react';
+import { Trash2, Save, CircleAlert } from 'lucide-react';
 
 interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
@@ -27,24 +27,27 @@ const emptyCar = (): Car => ({
   engine_curves_image_path: null
 });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
-const imageSlug = (name: string) => name
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .trim()
-  .replace(/[^a-z0-9]+/g, '-')
-  .replace(/^-|-$/g, '');
+const curveImageFilename = (name: string, classCode: string, category: CarCategory) => {
+  const categorySuffix = category === 'course' ? ' - Course' : category === 'fun' ? ' - Fun' : '';
+  return `${name.trim()} - ${classCode}${categorySuffix}`;
+};
+const imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
 
 export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   const [form, setForm] = useState<Car>(car ?? emptyCar());
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [imageAvailable, setImageAvailable] = useState(true);
+  const [imageExtensionIndex, setImageExtensionIndex] = useState(0);
 
   useEffect(() => setForm(car ?? emptyCar()), [car]);
   const set = (key: keyof Car, value: any) => setForm(f => ({ ...f, [key]: value }));
-  const curveImageUrl = form.name.trim() ? `/courbes-moteur/${imageSlug(form.name)}.png` : null;
-  useEffect(() => setImageAvailable(true), [curveImageUrl]);
+  const curveImageBase = form.name.trim()
+    ? `/courbes-moteur/${encodeURI(curveImageFilename(form.name, form.class_code ?? 'D', form.category ?? 'series'))}`
+    : null;
+  const curveImageUrl = curveImageBase && imageExtensionIndex < imageExtensions.length
+    ? `${curveImageBase}.${imageExtensions[imageExtensionIndex]}`
+    : null;
+  useEffect(() => setImageExtensionIndex(0), [curveImageBase]);
 
   async function deleteCar() {
     if (!car) return;
@@ -184,12 +187,12 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
             <h3 className="font-medium">Capture des courbes moteur <span className="text-xs font-normal text-zinc-500">· facultative</span></h3>
             <p className="mt-1 text-xs text-zinc-500">Une seule image contenant les courbes de couple (Nm) et de puissance (kW).</p>
           </div>
-          {curveImageUrl && imageAvailable
-            ? <img src={curveImageUrl} alt={`Courbes moteur de ${form.name}`} onError={() => setImageAvailable(false)} className="mx-auto block w-full max-w-[600px] h-[450px] rounded-lg border border-zinc-800 bg-zinc-950 object-contain"/>
+          {curveImageUrl
+            ? <img src={curveImageUrl} alt={`Courbes moteur de ${form.name}`} onError={() => setImageExtensionIndex(i => i + 1)} className="mx-auto block w-full max-w-[600px] h-[450px] rounded-lg border border-zinc-800 bg-zinc-950 object-contain"/>
             : <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-950/50 p-5 text-center text-sm text-zinc-500">
                 Aucune capture associée à cette voiture pour le moment.
               </div>}
-          <p className="text-xs text-zinc-600">Image à placer dans <code className="text-zinc-400">public/courbes-moteur/</code>, au format PNG, avec le nom <code className="text-zinc-400">{imageSlug(form.name || 'nom-de-la-voiture')}.png</code>.</p>
+          <p className="text-xs text-zinc-600">Image à placer dans <code className="text-zinc-400">public/courbes-moteur/</code> avec le nom <code className="text-zinc-400">{curveImageFilename(form.name || 'Nom de la voiture', form.class_code ?? 'D', form.category ?? 'series')}.jpg</code>. Les espaces et les accents sont acceptés ; les formats JPG, JPEG, PNG et WEBP sont reconnus.</p>
         </div>
       </div>
 
