@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase, type Car, type TorquePoint, type PowerPoint, type CarCategory } from '../lib/supabase';
 import { circumferenceFromDiameterIn } from '../lib/gears';
-import { Plus, Trash2, Save, X, CircleAlert } from 'lucide-react';
+import { Plus, Trash2, Save, X, CircleAlert, ImagePlus } from 'lucide-react';
 
 interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
-const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null, mass_kg: null, grip_rating: null });
+const emptyCar = (): Car => ({ id: 'draft-' + Date.now(), name: '', category: 'series', class_code: 'D', power_kw: null, torque_nm: null, power_curve: [], gears_count: 6, final_drive: null, ratios: Array(9).fill(Number.NaN), torque_curve: [], max_ecu_rpm: null, shift_time_ms: null, wheel_diameter_in: null, mass_kg: null, grip_rating: null, reference_speed_1st_kmh: null, optimal_min_rpm: null, optimal_max_rpm: null, engine_curves_image_path: null });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
 
 function CurvePreview<T extends { rpm: number }>(props: { points: T[]; valueKey: keyof T; color: string; unit: string }) {
@@ -72,6 +72,12 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   const [form,setForm] = useState<Car>(car ?? emptyCar());
   const [error,setError] = useState('');
   const [saving,setSaving] = useState(false);
+  const [curveImage,setCurveImage] = useState<File|null>(null);
+  const [curvePreview,setCurvePreview] = useState<string|null>(null);
+  const [existingCurveUrl,setExistingCurveUrl] = useState<string|null>(null);
+  const [removeCurveImage,setRemoveCurveImage] = useState(false);
+  useEffect(()=>{ if(curveImage){ const url=URL.createObjectURL(curveImage); setCurvePreview(url); return ()=>URL.revokeObjectURL(url); } setCurvePreview(null); },[curveImage]);
+  useEffect(()=>{ let active=true; const path=car?.engine_curves_image_path; if(path){ supabase.storage.from('car-engine-curves').createSignedUrl(path,3600).then(({data})=>{if(active)setExistingCurveUrl(data?.signedUrl??null);}); } else setExistingCurveUrl(null); return ()=>{active=false;}; },[car?.id,car?.engine_curves_image_path]);
   useEffect(()=>setForm(car ?? emptyCar()),[car]);
   const ratios = Array.from({length:9},(_,i)=>form.ratios?.[i] ?? null);
   const set = (key: keyof Car, value: any) => setForm(f=>({...f,[key]:value}));
@@ -88,9 +94,11 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   async function saveCar() {
     setError('');
     if (!form.name.trim()) { setError('Renseigne le nom de la voiture.'); return; }
-    if (!Number.isInteger(form.gears_count) || form.gears_count < 1 || form.gears_count > 9) {
-      setError('Le nombre de rapports doit être compris entre 1 et 9.'); return;
+    if (!Number.isInteger(form.gears_count) || form.gears_count < 4 || form.gears_count > 9) {
+      setError('Le nombre de rapports doit être compris entre 4 et 9.'); return;
     }
+    if (!form.reference_speed_1st_kmh || form.reference_speed_1st_kmh <= 0) { setError('Renseigne la vitesse de référence au rupteur en 1ʳᵉ.'); return; }
+    if (!form.optimal_min_rpm || !form.optimal_max_rpm || form.optimal_min_rpm <= 0 || form.optimal_max_rpm <= form.optimal_min_rpm) { setError('Renseigne une plage optimale valide : le régime maximum doit être supérieur au minimum.'); return; }
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) { setError('Ta session a expiré. Reconnecte-toi avant d’enregistrer.'); return; }
 
@@ -98,8 +106,19 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
       const value = form.ratios?.[i];
       return value != null && Number.isFinite(value) ? value : null;
     });
+    let imagePath = removeCurveImage ? null : (form.engine_curves_image_path ?? null);
+    if (curveImage) {
+      const extension = curveImage.type === 'image/png' ? 'png' : curveImage.type === 'image/webp' ? 'webp' : 'jpg';
+      imagePath = `${user.id}/${form.id.startsWith('draft-') ? crypto.randomUUID() : form.id}/courbes.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('car-engine-curves').upload(imagePath, curveImage, { upsert: true, contentType: curveImage.type });
+      if (uploadError) { setError(`Impossible d'importer la capture : ${uploadError.message}`); return; }
+    }
     const payload = {
       name: form.name.trim(),
+      reference_speed_1st_kmh: form.reference_speed_1st_kmh,
+      optimal_min_rpm: form.optimal_min_rpm,
+      optimal_max_rpm: form.optimal_max_rpm,
+      engine_curves_image_path: imagePath,
       category: form.category ?? 'series',
       class_code: form.class_code ?? null,
       power_kw: form.power_kw,
@@ -126,6 +145,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
       if (result.error) throw result.error;
       if (!result.data) throw new Error('Supabase n’a retourné aucune fiche enregistrée.');
       onSaved(result.data as Car);
+      setCurveImage(null); setRemoveCurveImage(false);
       setError('Fiche voiture enregistrée avec succès.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Impossible d’enregistrer cette voiture.');
@@ -143,6 +163,22 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
           <label className="text-sm text-zinc-400">Classe<select value={form.class_code ?? 'D'} onChange={e=>set('class_code',e.target.value)} className={input}>{['D','C','B','B1','A','A1','S','S1','F'].map(c=><option key={c}>{c}</option>)}</select></label>
         </div>
         <div className="rounded-lg bg-zinc-800/70 p-3 flex items-center justify-between"><span className="text-sm text-zinc-400">Identification affichée</span><span className={`font-bold ${categoryColor}`}>{categoryLabel} · {form.class_code}</span></div>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="text-sm text-zinc-400">Vitesse de référence en 1ʳᵉ au rupteur (km/h)<input type="number" min="0.1" step="0.1" value={form.reference_speed_1st_kmh ?? ''} onChange={e=>set('reference_speed_1st_kmh',num(e.target.value))} placeholder="RB 5.000 · RF 5.000" className={input}/></label>
+          <label className="text-sm text-zinc-400">Nombre de rapports utilisés<select value={form.gears_count} onChange={e=>set('gears_count',Number(e.target.value))} className={input}>{Array.from({length:6},(_,i)=>i+4).map(n=><option key={n}>{n}</option>)}</select></label>
+        </div>
+        <p className="text-xs text-zinc-500">Vitesse mesurée en 1ʳᵉ, avec RB = 5.000 et RF = 5.000, au rupteur.</p>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="text-sm text-zinc-400">Plage optimale – minimum (tr/min)<input type="number" min="1" step="10" value={form.optimal_min_rpm ?? ''} onChange={e=>set('optimal_min_rpm',num(e.target.value))} placeholder="Ex. 5100" className={input}/></label>
+          <label className="text-sm text-zinc-400">Plage optimale – maximum (tr/min)<input type="number" min="1" step="10" value={form.optimal_max_rpm ?? ''} onChange={e=>set('optimal_max_rpm',num(e.target.value))} placeholder="Ex. 6600" className={input}/></label>
+        </div>
+        <section className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 space-y-3">
+          <div className="flex items-center gap-2"><ImagePlus className="w-4 h-4 text-zinc-400"/><h3 className="font-semibold">Capture des courbes moteur <span className="text-xs font-normal text-zinc-500">(facultatif)</span></h3></div>
+          <p className="text-xs text-zinc-500">Une seule image contenant les courbes de couple et de puissance. Formats PNG, JPG ou WEBP, dimensions libres (10 Mo maximum).</p>
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0]??null;if(f && f.size>10*1024*1024){setError('La capture doit faire 10 Mo maximum.');e.target.value='';return;}setCurveImage(f);setRemoveCurveImage(false);}} className="block w-full text-sm text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-700 file:px-3 file:py-2 file:text-zinc-100"/>
+          {(curvePreview || (!removeCurveImage && existingCurveUrl)) && <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-2"><img src={curvePreview || existingCurveUrl || ''} alt="Capture des courbes moteur" className="mx-auto w-full max-w-[600px] max-h-[450px] object-contain"/></div>}
+          {(curvePreview || existingCurveUrl) && <button type="button" onClick={()=>{setCurveImage(null);setRemoveCurveImage(true);setExistingCurveUrl(null);}} className="text-xs text-red-400 hover:text-red-300">Supprimer la capture</button>}
+        </section>
         <div className="grid grid-cols-2 gap-4">
           <label className="text-sm text-emerald-400">Puissance max (kW)<input type="number" step="any" value={form.power_kw ?? ''} onChange={e=>set('power_kw',num(e.target.value))} className={input}/></label>
           <label className="text-sm text-orange-400">Couple max (Nm)<input type="number" step="any" value={form.torque_nm ?? ''} onChange={e=>set('torque_nm',num(e.target.value))} className={input}/></label>
@@ -165,7 +201,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
           <label className="text-sm text-zinc-400">Rapport final<input type="number" step="0.001" value={form.final_drive ?? ''} onChange={e=>set('final_drive',num(e.target.value))} placeholder="Ex. 3.012" className={input}/></label>
           <label className="text-sm text-zinc-400">Temps de coupure (ms)<input type="number" step="0.1" value={form.shift_time_ms ?? ''} onChange={e=>set('shift_time_ms',num(e.target.value))} placeholder="Propre à la voiture" className={input}/></label>
         </div>
-        <label className="block text-sm text-zinc-400">Nombre de rapports utilisés<select value={form.gears_count} onChange={e=>set('gears_count',Number(e.target.value))} className={input}>{Array.from({length:9},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></label>
+        <label className="block text-sm text-zinc-400">Nombre de rapports utilisés<select value={form.gears_count} onChange={e=>set('gears_count',Number(e.target.value))} className={input}>{Array.from({length:6},(_,i)=>i+4).map(n=><option key={n}>{n}</option>)}</select></label>
         <div><div className="flex items-center justify-between mb-2"><h3 className="font-medium">Rapports de boîte</h3><span className="text-xs text-zinc-500">{form.gears_count} rapport{form.gears_count > 1 ? 's' : ''}</span></div><div className="grid sm:grid-cols-2 gap-3">{ratios.slice(0, form.gears_count).map((r,i)=><label key={i} className="text-sm text-zinc-300">Rapport {i+1}<input type="number" step="0.001" value={Number.isFinite(r) ? r : ''} onChange={e=>set('ratios',ratios.map((v,j)=>j===i?(num(e.target.value) ?? Number.NaN):v))} className={input}/></label>)}</div></div>
         <div className="rounded-lg border border-zinc-700 p-3 text-xs text-zinc-400">Seuls les rapports utilisés sont affichés. Les autres valeurs sont conservées et réapparaîtront si tu augmentes le nombre de vitesses.</div>
         <div className="flex gap-2"><button onClick={saveCar} disabled={saving} className="flex-1 bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2"><Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer la fiche'}</button>{car && <button onClick={deleteCar} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm"><Trash2 className="w-4 h-4"/></button>}</div>
