@@ -7,10 +7,10 @@ const fmt = (value: number | null, digits = 3) => value === null || !Number.isFi
   ? '—'
   : value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-type GearValues = { rb: string; rf: string; dt: string; rp: string; vmax: string };
+type GearValues = { rb: string; rf: string; dt: string; vmax: string };
 type GearRow = { gear: number; rb: number | null; rf: number | null; dt: number | null; rpmAfter: number | null; calculated: Partial<Record<'rb' | 'rf' | 'dt', boolean>> };
 
-const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '', rp: '', vmax: '' });
+const emptyGear = (): GearValues => ({ rb: '', rf: '', dt: '', vmax: '' });
 const read = (value: string): number | null => {
   if (!value.trim()) return null;
   const parsed = Number(value.replace(',', '.'));
@@ -78,23 +78,6 @@ export default function DemultiplicationCalculator() {
           }
         }
       }
-      if (shift) {
-        for (let i = 1; i < result.length; i++) {
-          const enteredRp = read(gears[i].rp);
-          if (!enteredRp) continue;
-          const current = result[i];
-          const previous = result[i - 1];
-          if (current.dt !== null && previous.dt === null) {
-            previous.dt = current.dt * shift / enteredRp;
-            previous.calculated.dt = true;
-            changed = true;
-          } else if (current.dt === null && previous.dt !== null) {
-            current.dt = previous.dt * enteredRp / shift;
-            current.calculated.dt = true;
-            changed = true;
-          }
-        }
-      }
       if (!changed) break;
     }
 
@@ -111,31 +94,10 @@ export default function DemultiplicationCalculator() {
   }
 
   function updateCell(index: number, key: keyof GearValues, value: string) {
-    if (key === 'rp') {
-      const limit = read(revLimiter);
-      const entered = read(value);
-      if (limit !== null && entered !== null) value = String(Math.min(entered, limit));
-    }
     setGears(current => current.map((gear, row) => row === index ? { ...gear, [key]: value } : gear));
   }
 
-  function updateSlider(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: string) {
-    if (key === 'rp') {
-      const limit = read(revLimiter);
-      const targetRp = limit === null ? Number(value) : Math.min(Number(value), limit);
-      const previousDt = rows[index - 1]?.dt;
-      const shift = read(shiftRpm);
-      setGears(current => current.map((gear, row) => {
-        if (row !== index) return gear;
-        const next = { ...gear, rp: String(targetRp) };
-        if (previousDt !== null && previousDt !== undefined && shift !== null) {
-          next.dt = String(previousDt * targetRp / shift);
-          next.rb = '';
-        }
-        return next;
-      }));
-      return;
-    }
+  function updateSlider(index: number, key: 'rb' | 'rf' | 'dt', value: string) {
     setGears(current => {
       if (key === 'rf') {
         // RF is shared by every gear and restricted to the 1.000–5.000 range.
@@ -151,15 +113,13 @@ export default function DemultiplicationCalculator() {
     });
   }
 
-  function resultControl(index: number, key: 'rb' | 'rf' | 'dt' | 'rp', value: number | null) {
+  function resultControl(index: number, key: 'rb' | 'rf' | 'dt', value: number | null) {
     if (value === null) return <span className="text-zinc-500">—</span>;
-    const isRpm = key === 'rp';
-    const min = isRpm ? Math.max(1, value - 1000) : key === 'rf' ? 1 : Math.max(0.001, value * 0.8);
-    const limiter = read(revLimiter);
-    const max = isRpm ? (limiter ?? value + 1000) : key === 'rf' ? 5 : value * 1.2;
-    const step = isRpm ? 10 : 0.001;
+    const min = key === 'rf' ? 1 : Math.max(0.001, value * 0.8);
+    const max = key === 'rf' ? 5 : value * 1.2;
+    const step = 0.001;
     return <div className="flex min-w-[145px] flex-col gap-1">
-      <span>{fmt(value, isRpm ? 0 : 3)}</span>
+      <span>{fmt(value, 3)}</span>
       <input
         aria-label={`Ajuster ${key.toUpperCase()} du rapport ${index + 1}`}
         type="range"
@@ -182,7 +142,7 @@ export default function DemultiplicationCalculator() {
     setSpeedAtFiveFive('');
   }
 
-  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.rp.trim()) || shiftRpm.trim() || revLimiter.trim() || speedAtFiveFive.trim();
+  const hasAnyValue = gears.some(gear => gear.rb.trim() || gear.rf.trim() || gear.dt.trim() || gear.vmax.trim()) || shiftRpm.trim() || revLimiter.trim() || speedAtFiveFive.trim();
 
   return <div className="space-y-6">
     <section className={panel + ' space-y-4'}>
@@ -198,8 +158,8 @@ export default function DemultiplicationCalculator() {
       </label>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
         <p><strong className="text-zinc-200">Calculs :</strong> DT = RB × RF · RB = DT ÷ RF · RF = DT ÷ RB.</p>
-        <p>RP = régime avant passage × DT du rapport d'arrivée ÷ DT du rapport précédent.</p>
-        <p>Les valeurs calculées se propagent automatiquement. Une Vmax saisie avec la vitesse de référence 5/5 permet de calculer DT, puis RB avec RF.</p>
+        <p>RP affiché = régime avant passage × DT du rapport d'arrivée ÷ DT du rapport précédent. Le RP est calculé uniquement : il ne modifie jamais les DT.</p>
+        <p>Les DT sont déterminés par les rapports RB/RF/DT et les Vmax saisies. Modifier le régime avant passage change uniquement le RP affiché.</p>
       </div>
     </section>
 
@@ -213,7 +173,7 @@ export default function DemultiplicationCalculator() {
           <tbody>{rows.map((row, index) => <tr key={row.gear} className="border-b border-zinc-800/60">
             <td className="py-3 pr-3 font-medium text-orange-300">{row.gear}{row.gear === 1 ? 'ʳᵉ' : 'ᵉ'}</td>
             {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className={'pr-3 py-3 font-mono ' + (row.calculated[key] ? 'text-sky-300' : 'text-zinc-200')}>{resultControl(index, key, row[key])}</td>)}
-            <td className="py-3 font-mono text-sky-300">{index === 0 ? <span className="text-zinc-500">Départ</span> : row.rpmAfter === null ? <span className="text-zinc-500">—</span> : <div className="flex min-w-[145px] flex-col gap-1"><span>{fmt(row.rpmAfter, 0)} tr/min</span><input aria-label={`Ajuster RP du rapport ${index + 1}`} type="range" min={Math.max(1, row.rpmAfter - 1000)} max={row.rpmAfter + 1000} step={10} value={row.rpmAfter} onChange={event => updateSlider(index, 'rp', event.target.value)} className="w-28 cursor-pointer accent-orange-500" /></div>}</td><td className="py-3 font-mono text-emerald-300">{row.dt !== null && read(speedAtFiveFive) !== null ? <>{fmt((read(speedAtFiveFive) as number) * 25 / row.dt, 1)} km/h</> : <span className="text-zinc-500">—</span>}</td>
+            <td className="py-3 font-mono">{index === 0 ? <span className="text-zinc-500">Départ</span> : row.rpmAfter === null ? <span className="text-zinc-500">—</span> : <span className={read(revLimiter) !== null && row.rpmAfter > (read(revLimiter) as number) ? 'text-red-400' : 'text-sky-300'}>{fmt(row.rpmAfter, 0)} tr/min{read(revLimiter) !== null && row.rpmAfter > (read(revLimiter) as number) ? ' · au-dessus du rupteur' : ''}</span>}</td><td className="py-3 font-mono text-emerald-300">{row.dt !== null && read(speedAtFiveFive) !== null ? <>{fmt((read(speedAtFiveFive) as number) * 25 / row.dt, 1)} km/h</> : <span className="text-zinc-500">—</span>}</td>
           </tr>)}</tbody>
         </table>
       </div>
@@ -243,13 +203,13 @@ export default function DemultiplicationCalculator() {
             {(['rb', 'rf', 'dt'] as const).map(key => <td key={key} className="pr-3 py-2">
               <input aria-label={'Rapport ' + (index + 1) + ' ' + key.toUpperCase()} type="text" inputMode="decimal" value={gear[key]} onChange={e => updateCell(index, key, e.target.value)} onBlur={e => { if (key === 'rf' && read(e.target.value) !== null) updateCell(index, 'rf', String(Math.min(5, Math.max(1, read(e.target.value) as number)))); }} className={field} placeholder=""/>
             </td>)}
-            <td className="py-2 pr-3">{index === 0 ? <span className="text-xs text-zinc-500">Départ</span> : <input aria-label={'Rapport ' + (index + 1) + ' RP'} type="text" inputMode="decimal" value={gear.rp} onChange={e => updateCell(index, 'rp', e.target.value)} className={field} placeholder=""/>}</td><td className="py-2"><input aria-label={'Rapport ' + (index + 1) + ' Vmax'} type="text" inputMode="decimal" value={gear.vmax} onChange={e => updateCell(index, 'vmax', e.target.value)} className={field} placeholder=""/></td>
+            <td className="py-2"><input aria-label={'Rapport ' + (index + 1) + ' Vmax'} type="text" inputMode="decimal" value={gear.vmax} onChange={e => updateCell(index, 'vmax', e.target.value)} className={field} placeholder=""/></td>
           </tr>)}</tbody>
         </table>
       </div>
       <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-        <p>Tu peux saisir les valeurs dans n'importe quel ordre. Dès que deux cases parmi RB, RF et DT sont renseignées sur une ligne, la troisième est calculée. Tu peux aussi saisir une Vmax cible par rapport : avec la vitesse de référence 5/5, le calcul retrouve DT puis RB. Pour le RP, indique le régime après passage : avec le régime avant passage et un DT connu, le calcul retrouve le DT voisin.</p>
+        <p>Tu peux saisir les valeurs dans n'importe quel ordre. Dès que deux cases parmi RB, RF et DT sont renseignées sur une ligne, la troisième est calculée. Une Vmax cible combinée à la vitesse de référence 5/5 permet de calculer le DT puis le RB avec le RF. Le régime après passage est calculé automatiquement et ne modifie jamais les rapports.</p>
       </div>
     </section>
   </div>;
