@@ -30,7 +30,7 @@ export default function DemultiplicationCalculator() {
     const finalSpeed = read(targetVmax);
     if (!referenceSpeed || !finalSpeed) return { rows: [] as GearRow[], error: null as string | null, rf: null as number | null };
 
-    // At RB=5 and RF=5, total ratio is 25. This calibrates the game's speed.
+    // En 1ʳᵉ avec RB = 5 et RF = 5, la démultiplication totale vaut 25. Cette mesure calibre la vitesse du jeu.
     const finalDt = 25 * referenceSpeed / finalSpeed;
     // Keep the first and last gear ratios within the game's limits.
     const minRf = Math.max(1, finalDt / 5);
@@ -87,7 +87,7 @@ export default function DemultiplicationCalculator() {
             {Array.from({ length: 6 }, (_, i) => i + 4).map(n => <option key={n} value={n}>{n} rapports</option>)}
           </select>
         </label>
-        <label className="block text-sm text-zinc-400">Vitesse en 5/5 au rupteur (km/h)
+        <label className="block text-sm text-zinc-400">Vitesse de référence en 1ʳᵉ au rupteur (km/h)
           <input type="text" inputMode="decimal" value={speedAtFiveFive} onChange={e => setSpeedAtFiveFive(e.target.value)} className={field} placeholder="Ex. : 35"/>
         </label>
         <label className="block text-sm text-zinc-400">Vmax souhaitée sur le dernier rapport (km/h)
@@ -113,7 +113,7 @@ export default function DemultiplicationCalculator() {
     <section className={panel + ' space-y-4'}>
       <h3 className="font-semibold">Boîte proposée — résultats</h3>
       {calculation.error && <p className="rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-300">{calculation.error}</p>}
-      {!ready && !calculation.error && <p className="text-sm text-zinc-500">Renseigne la vitesse en 5/5 au rupteur et la Vmax souhaitée sur le dernier rapport pour calculer la boîte.</p>}
+      {!ready && !calculation.error && <p className="text-sm text-zinc-500">Renseigne la vitesse de référence en 1ʳᵉ au rupteur et la Vmax souhaitée sur le dernier rapport pour calculer la boîte.</p>}
       {ready && <>
         <p className="text-xs text-zinc-400">RF proposé : <strong className="text-sky-300">{fmt(calculation.rf, 3)}</strong> · 1ʳᵉ fixée à RB 5,000</p>
         <div className="overflow-x-auto">
