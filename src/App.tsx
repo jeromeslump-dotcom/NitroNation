@@ -10,7 +10,7 @@ import { Gauge, Wrench, LogOut, LockKeyhole, BarChart3, Activity, Calculator, Se
 type Tab = 'config' | 'runs' | 'performance' | 'simulation' | 'demultiplication';
 const field = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 export default function App() {
-  const [cars,setCars]=useState<Car[]>([]); const [selectedCarId,setSelectedCarId]=useState<string|null>(null); const [runs,setRuns]=useState<Run[]>([]);
+  const [cars,setCars]=useState<Car[]>([]); const [selectedCarId,setSelectedCarId]=useState<string|null>(()=>localStorage.getItem('nitronation-selected-car-id')); const [runs,setRuns]=useState<Run[]>([]);
   const [tab,setTab]=useState<Tab>('config'); const [loading,setLoading]=useState(true); const [session,setSession]=useState<any>(null);
   const [carSearch,setCarSearch]=useState(''); const [classFilter,setClassFilter]=useState('all'); const [carPickerOpen,setCarPickerOpen]=useState(false);
   const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [authMode,setAuthMode]=useState<'login'|'signup'>('login'); const [authMessage,setAuthMessage]=useState('');
@@ -19,6 +19,7 @@ export default function App() {
   async function loadCars(){const {data,error}=await supabase.from('cars').select('*').order('created_at');if(error)throw error;if(data){setCars(data as Car[]);setSelectedCarId(current=>current&&data.some((row:any)=>row.id===current)?current:((data[0] as Car | undefined)?.id??null));} }
   async function loadRuns(){const {data,error}=await supabase.from('runs').select('*').order('created_at');if(error)throw error;if(data)setRuns(data as Run[]);}
   useEffect(()=>{if(session){setLoading(true);Promise.all([loadCars(),loadRuns()]).finally(()=>setLoading(false));}},[session]);
+  useEffect(()=>{if(selectedCarId)localStorage.setItem('nitronation-selected-car-id',selectedCarId);else localStorage.removeItem('nitronation-selected-car-id');},[selectedCarId]);
   async function authenticate(){setAuthMessage('');if(!email.trim()||!password){setAuthMessage('Renseigne ton e-mail et ton mot de passe.');return;}const result=authMode==='signup'?await supabase.auth.signUp({email:email.trim(),password}):await supabase.auth.signInWithPassword({email:email.trim(),password});if(result.error)setAuthMessage(result.error.message);else if(authMode==='signup'&&!result.data.session)setAuthMessage('Compte créé. Vérifie ton e-mail pour confirmer ton inscription.');}
   function handleCarSaved(car:Car){setCars(prev=>{const i=prev.findIndex(c=>c.id===car.id);if(i<0)return [...prev,car];const next=[...prev];next[i]=car;return next;});setSelectedCarId(car.id);}
   async function handleCarDeleted(id:string){const {error}=await supabase.from('cars').delete().eq('id',id);if(error)throw error;const remaining=cars.filter(c=>c.id!==id);setCars(remaining);if(selectedCarId===id)setSelectedCarId(remaining[0]?.id??null);}
