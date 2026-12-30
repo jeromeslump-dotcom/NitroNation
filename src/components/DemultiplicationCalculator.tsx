@@ -17,48 +17,55 @@ type GearRow = { gear: number; rb: number; rf: number; dt: number; rpmAfter: num
 
 export default function DemultiplicationCalculator() {
   const [gearCount, setGearCount] = useState(4);
-  const [shiftRpm, setShiftRpm] = useState('');
+  const [optimalMinRpm, setOptimalMinRpm] = useState('');
+  const [optimalMaxRpm, setOptimalMaxRpm] = useState('');
   const [revLimiter, setRevLimiter] = useState('');
   const [speedAtFiveFive, setSpeedAtFiveFive] = useState('');
   const [targetVmax, setTargetVmax] = useState('');
 
   const calculation = useMemo(() => {
-    const shift = read(shiftRpm);
-    const limiter = read(revLimiter);
+    const optimalMin = read(optimalMinRpm);
+    const optimalMax = read(optimalMaxRpm);
     const referenceSpeed = read(speedAtFiveFive);
     const finalSpeed = read(targetVmax);
     if (!referenceSpeed || !finalSpeed) return { rows: [] as GearRow[], error: null as string | null, rf: null as number | null };
 
     // At RB=5 and RF=5, total ratio is 25. This calibrates the game's speed.
     const finalDt = 25 * referenceSpeed / finalSpeed;
-    // Keep every RB within [0.4, 5] and choose the largest feasible RF.
+    // Keep the first and last gear ratios within the game's limits.
     const minRf = Math.max(1, finalDt / 5);
     const maxRf = Math.min(5, finalDt / 0.4);
-    if (minRf > maxRf || finalDt >= 25 * maxRf) {
+    if (minRf > maxRf) {
       return { rows: [] as GearRow[], error: 'Cette Vmax ne permet pas de construire une boîte avec les limites RF 1–5 et RB 0,4–5.', rf: null as number | null };
     }
-    const rf = maxRf;
+
+    // Aim to shift from the top of the optimal band back to its bottom.
+    const desiredDrop = optimalMin && optimalMax && optimalMin < optimalMax ? optimalMin / optimalMax : null;
+    const desiredRf = desiredDrop === null ? null : finalDt / (5 * Math.pow(desiredDrop, gearCount - 1));
+    const rf = desiredRf === null ? maxRf : Math.min(maxRf, Math.max(minRf, desiredRf));
     const lastRb = finalDt / rf;
-    // First gear is fixed at RB=5; intermediate RBs follow an even geometric progression.
+    const stepRatio = Math.pow(lastRb / 5, 1 / (gearCount - 1));
+
     const rows: GearRow[] = Array.from({ length: gearCount }, (_, index) => {
-      const fraction = index / (gearCount - 1);
-      const rb = 5 * Math.pow(lastRb / 5, fraction);
+      const rb = 5 * Math.pow(lastRb / 5, index / (gearCount - 1));
       const dt = rb * rf;
+      const previousDt = index === 0 ? null : 5 * rf * Math.pow(stepRatio, index - 1);
       return {
         gear: index + 1,
         rb,
         rf,
         dt,
-        rpmAfter: index === 0 || !shift ? null : shift * dt / (5 * rf * Math.pow(lastRb / 5, (index - 1) / (gearCount - 1))),
+        rpmAfter: index === 0 || !optimalMax || previousDt === null ? null : optimalMax * dt / previousDt,
         vmax: referenceSpeed * 25 / dt,
       };
     });
     return { rows, error: null as string | null, rf };
-  }, [gearCount, shiftRpm, revLimiter, speedAtFiveFive, targetVmax]);
+  }, [gearCount, optimalMinRpm, optimalMaxRpm, speedAtFiveFive, targetVmax]);
 
   function reset() {
     setGearCount(4);
-    setShiftRpm('');
+    setOptimalMinRpm('');
+    setOptimalMaxRpm('');
     setRevLimiter('');
     setSpeedAtFiveFive('');
     setTargetVmax('');
@@ -86,8 +93,11 @@ export default function DemultiplicationCalculator() {
         <label className="block text-sm text-zinc-400">Vmax souhaitée sur le dernier rapport (km/h)
           <input type="text" inputMode="decimal" value={targetVmax} onChange={e => setTargetVmax(e.target.value)} className={field} placeholder="Ex. : 300"/>
         </label>
-        <label className="block text-sm text-zinc-400">Régime avant passage (tr/min)
-          <input type="text" inputMode="decimal" value={shiftRpm} onChange={e => setShiftRpm(e.target.value)} className={field} placeholder="Ex. : 7000"/>
+        <label className="block text-sm text-zinc-400">Début de la plage optimale (tr/min)
+          <input type="text" inputMode="decimal" value={optimalMinRpm} onChange={e => setOptimalMinRpm(e.target.value)} className={field} placeholder="Ex. : 5100"/>
+        </label>
+        <label className="block text-sm text-zinc-400">Fin de la plage optimale (tr/min)
+          <input type="text" inputMode="decimal" value={optimalMaxRpm} onChange={e => setOptimalMaxRpm(e.target.value)} className={field} placeholder="Ex. : 6600"/>
         </label>
         <label className="block text-sm text-zinc-400">Rupteur (tr/min)
           <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 7000"/>
@@ -95,8 +105,8 @@ export default function DemultiplicationCalculator() {
       </div>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
         <p><strong className="text-zinc-200">Limites du jeu :</strong> RF de 1,000 à 5,000 · RB de 0,400 à 5,000.</p>
-        <p>La 1ʳᵉ est fixée à RB 5,000. Le calculateur choisit le RF compatible le plus élevé, puis répartit régulièrement les rapports jusqu'à la Vmax demandée.</p>
-        <p>Le régime après passage est affiché à partir du régime avant passage. Il ne modifie jamais les rapports calculés.</p>
+        <p>La 1ʳᵉ est fixée à RB 5,000. Le calculateur cherche à passer du haut vers le bas de la plage optimale à chaque changement de rapport.</p>
+        <p>Si la plage ne peut pas être respectée exactement avec la Vmax et les limites RB/RF, les rapports sont répartis au mieux et le régime réellement obtenu est affiché.</p>
       </div>
     </section>
 
@@ -125,7 +135,7 @@ export default function DemultiplicationCalculator() {
     </section>
     <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
       <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-      <p>Cette première proposition utilise un étagement régulier (progression géométrique). Elle respecte les limites RB/RF et atteint la Vmax demandée sur le dernier rapport. Elle constitue une base de réglage à tester dans le jeu ; elle n'est pas encore une optimisation basée sur la courbe moteur ou les temps de passage.</p>
+      <p>Le calculateur utilise la plage optimale comme cible de régime après passage. Si les contraintes de Vmax, RF et RB empêchent de respecter exactement cette plage, il affiche le régime réellement obtenu. Cette proposition reste à valider dans le jeu.</p>
     </div>
   </div>;
 }
