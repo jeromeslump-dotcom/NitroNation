@@ -28,8 +28,8 @@ const emptyCar = (): Car => ({
 });
 const num = (v: string) => v.trim() === '' ? null : Number(v);
 const curveImageFilename = (name: string, classCode: string, category: CarCategory) => {
-  const categorySuffix = category === 'course' ? ' - Course' : category === 'fun' ? ' - Fun' : '';
-  return `${name.trim()} - ${classCode}${categorySuffix}`;
+  const categoryLabel = category === 'course' ? 'Course' : category === 'fun' ? 'Fun' : 'Série';
+  return `${name.trim()} - ${classCode} - ${categoryLabel}`;
 };
 const imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
 
