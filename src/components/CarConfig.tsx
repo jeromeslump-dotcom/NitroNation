@@ -122,14 +122,15 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
     }
   }
 
-  return <div className="mx-auto max-w-3xl space-y-5">
+  return <div className="w-full space-y-5">
     <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6 space-y-5">
       <div>
         <h2 className="text-lg font-semibold">Fiche voiture</h2>
         <p className="mt-1 text-sm text-zinc-500">Les informations indispensables au calculateur de démultiplication.</p>
       </div>
 
-      <div className="space-y-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.85fr)] gap-6">
+      <div className="min-w-0 space-y-4">
         <label className="block text-sm text-zinc-300">
           Nom de la voiture
           <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Ex. Bugatti Chiron" className={input}/>
@@ -184,6 +185,8 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
           </div>
         </div>
 
+      </div>
+      <div className="min-w-0 border-t xl:border-t-0 xl:border-l border-zinc-800 pt-5 xl:pt-0 xl:pl-6 space-y-3">
         <div className="border-t border-zinc-800 pt-4 space-y-3">
           <div>
             <h3 className="font-medium">Capture des courbes moteur <span className="text-xs font-normal text-zinc-500">· facultative</span></h3>
@@ -196,6 +199,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               </div>}
           <p className="text-xs text-zinc-600">Image à placer dans <code className="text-zinc-400">public/courbes-moteur/</code> avec le nom <code className="text-zinc-400">{curveImageFilename(form.name || 'Nom de la voiture', form.class_code ?? 'D', form.category ?? 'series')}.jpg</code>. Les espaces et les accents sont acceptés ; les formats JPG, JPEG, PNG et WEBP sont reconnus.</p>
         </div>
+      </div>
       </div>
 
       <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-4">
