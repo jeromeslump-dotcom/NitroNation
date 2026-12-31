@@ -9,28 +9,31 @@ const field="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text
 const fmt=(v:number|null|undefined,d=3)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toFixed(d).replace('.',',');
 const key=(id:string)=>'nitronation-mile-calibration-'+id;
 
-function inferRollingDiameter(car:Car,run:Run|null):{diameter:number|null;samples:number[]} {
-  if(!run)return {diameter:null,samples:[]};
-  const snapshot=run.car_snapshot as (Partial<Car>&{final_drive?:number;ratios?:number[]})|undefined;
+function inferRollingDiameter(car:Car,run:Run|null):{diameter:number|null;samples:number[];method:'reference'|'shifts'|null} {
+  if(!run)return {diameter:null,samples:[],method:null};
+  const snapshot=run.car_snapshot as (Partial<Car>&{final_drive?:number;ratios?:number[];reference_speed_1st_kmh?:number|null;max_ecu_rpm?:number|null})|undefined;
+  const limiterRpm=Number(snapshot?.max_ecu_rpm??car.max_ecu_rpm);
+  const referenceSpeed=Number(snapshot?.reference_speed_1st_kmh??car.reference_speed_1st_kmh);
+  // Vitesse en 1re au rupteur avec RB=5.000 et RF=5.000 : rapport total = 25.
+  if(Number.isFinite(referenceSpeed)&&referenceSpeed>0&&Number.isFinite(limiterRpm)&&limiterRpm>0){
+    const diameter=(referenceSpeed/3.6*60*25)/(limiterRpm*Math.PI*0.0254);
+    if(Number.isFinite(diameter)&&diameter>0)return {diameter,samples:[diameter],method:'reference'};
+  }
+  // Secours pour les anciens profils sans vitesse 5/5 ou régime rupteur exploitable.
   const rf=Number(snapshot?.final_drive??car.final_drive);
   const ratios=(snapshot?.ratios??car.ratios??[]).map(Number);
   const shifts=(run.shifts??[]) as Array<{gear?:number;speed_kmh?:number;rpm?:number}>;
   const samples=shifts.map(shift=>{
-    const gear=Number(shift.gear);
-    const speed=Number(shift.speed_kmh);
-    const rpm=Number(shift.rpm);
-    const ratio=ratios[gear-1];
+    const gear=Number(shift.gear),speed=Number(shift.speed_kmh),rpm=Number(shift.rpm),ratio=ratios[gear-1];
     if(!Number.isInteger(gear)||gear<1||gear>ratios.length||!Number.isFinite(rf)||rf<=0||
       !Number.isFinite(speed)||speed<=0||!Number.isFinite(rpm)||rpm<=0||
       !Number.isFinite(ratio)||ratio<=0)return null;
-    // Le rapport indiqué est celui que le moteur quitte au passage.
     return (speed/3.6*60*rf*ratio)/(rpm*Math.PI*0.0254);
   }).filter((value):value is number=>value!==null&&Number.isFinite(value)&&value>0);
-  if(samples.length<2)return {diameter:null,samples};
-  const sorted=[...samples].sort((a,b)=>a-b);
-  const middle=Math.floor(sorted.length/2);
+  if(samples.length<2)return {diameter:null,samples,method:null};
+  const sorted=[...samples].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);
   const median=sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
-  return {diameter:median,samples};
+  return {diameter:median,samples,method:'shifts'};
 }
 
 export default function TheoreticalRun({car,runs}:Props){
@@ -104,7 +107,7 @@ export default function TheoreticalRun({car,runs}:Props){
       </>}
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3 text-sm">
         <p>Diamètre roulant utilisé : <strong className="text-zinc-100">{fmt(effectiveWheelDiameter??car.wheel_diameter_in,2)} pouces</strong></p>
-        {rollingDiameter.diameter!==null?<p className="mt-1 text-xs text-emerald-300">Estimé automatiquement à partir de {rollingDiameter.samples.length} passages réels : {rollingDiameter.samples.map(v=>fmt(v,2)+'″').join(' · ')}. Le diamètre de jante enregistré dans la fiche voiture n'est pas modifié.</p>:<p className="mt-1 text-xs text-zinc-500">{rollingDiameter.samples.length>0?'Pas assez de passages exploitables (2 minimum) :':'Aucune mesure exploitable.'} Utilisation du diamètre renseigné dans la fiche voiture.</p>}
+        {rollingDiameter.diameter!==null?<p className="mt-1 text-xs text-emerald-300">{rollingDiameter.method==='reference'?'Calculé depuis la vitesse de référence en 1ʳᵉ au rupteur (RB=5.000, RF=5.000) et le régime rupteur.':'Estimation de secours à partir de '+rollingDiameter.samples.length+' passages réels : '+rollingDiameter.samples.map(v=>fmt(v,2)+'″').join(' · ')} Le diamètre de jante enregistré dans la fiche voiture n'est pas modifié.</p>:<p className="mt-1 text-xs text-zinc-500">{rollingDiameter.samples.length>0?'Pas assez de passages exploitables (2 minimum) et données 5/5/rupteur manquantes :':'Données 5/5 ou régime rupteur manquants, et aucune mesure exploitable.'} Utilisation du diamètre renseigné dans la fiche voiture.</p>}
       </div>
       <div className="grid sm:grid-cols-2 gap-3 text-sm text-zinc-400">
         <p>Masse utilisée : <strong className="text-zinc-200">{car.mass_kg?fmt(car.mass_kg,0)+' kg':'manquante'}</strong></p>
@@ -114,7 +117,7 @@ export default function TheoreticalRun({car,runs}:Props){
     </section>
     <section className={panel+" space-y-4"}>
       <div><h3 className="font-semibold">Calibration — coefficient global ajusté sur le temps au mile</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient global est recherché par itérations pour que le temps simulé au mile corresponde au temps total du run réel sélectionné. Il est appliqué à chaque accélération pendant toute la simulation. Cette calibration ajuste le temps total ; les vitesses et les passages restent des contrôles indépendants.</p></div>
-      <label className="block text-sm text-zinc-400">Run réel de référence<select value={selectedRun?.id??''} onChange={e=>setCalibrationRunId(e.target.value)} className={field+" mt-1"} disabled={!realRuns.length}>{realRuns.length?realRuns.map(r=><option key={r.id} value={r.id}>{r.label||'Run sans nom'} · {fmt(r.final_time_s)} s · {r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):''}</option>):<option value="">Aucun run réel</option>}</select></label>
+      <label className="block text-sm text-zinc-400">Run réel de référence<select value={selectedRun?.id??''} onChange={e=>setCalibrationRunId(e.target.value)} className={field+" mt-1"} disabled={!realRuns.length}>{realRuns.length?realRuns.map(r=><option key={r.id} value={r.id}>{r.label||'Run sans nom'} · {fmt(r.final_time_s)} s</option>):<option value="">Aucun run réel</option>}</select></label>
       <div className="grid sm:grid-cols-3 gap-3">
         <Metric icon={<Timer className="w-4 h-4"/>} label="Temps simulé corrigé" value={sim?fmt(sim.theoreticalTimeS)+' s':'—'}/>
         <Metric icon={<Timer className="w-4 h-4"/>} label="Temps réel du jeu" value={actual?fmt(actual)+' s':'—'}/>
