@@ -70,6 +70,9 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
     if (!form.reference_speed_1st_kmh || form.reference_speed_1st_kmh <= 0) {
       setError('Renseigne la vitesse de référence au rupteur en 1ʳᵉ.'); return;
     }
+    if (!form.max_ecu_rpm || form.max_ecu_rpm <= 0) {
+      setError('Renseigne le régime du rupteur.'); return;
+    }
     if (!form.optimal_min_rpm || !form.optimal_max_rpm || form.optimal_min_rpm <= 0 || form.optimal_max_rpm <= form.optimal_min_rpm) {
       setError('Renseigne une plage optimale valide : le régime maximum doit être supérieur au minimum.'); return;
     }
@@ -154,7 +157,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
         </div>
 
         <div className="border-t border-zinc-800 pt-4 space-y-3">
-          <h3 className="font-medium">Données de transmission</h3>
+          <h3 className="font-medium">Transmission et régime moteur</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="block text-sm text-zinc-300">
               Nombre de rapports
@@ -167,7 +170,12 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               <input type="number" min="0.1" step="0.1" value={form.reference_speed_1st_kmh ?? ''} onChange={e => set('reference_speed_1st_kmh', num(e.target.value))} placeholder="Ex. 35" className={input}/>
             </label>
           </div>
-          <p className="text-xs text-zinc-500">Mesure à effectuer en 1ʳᵉ avec RB = 5.000 et RF = 5.000, jusqu’au rupteur.</p>
+            <label className="block text-sm text-zinc-300">
+              Régime du rupteur (tr/min)
+              <input type="number" min="1" step="10" value={form.max_ecu_rpm ?? ''} onChange={e => set('max_ecu_rpm', num(e.target.value))} placeholder="Ex. 7000" className={input}/>
+            </label>
+          </div>
+          <p className="text-xs text-zinc-500">Vitesse mesurée en 1ʳᵉ avec RB = 5.000 et RF = 5.000, jusqu’au régime du rupteur indiqué.</p>
         </div>
 
         <div className="border-t border-zinc-800 pt-4 space-y-3">
