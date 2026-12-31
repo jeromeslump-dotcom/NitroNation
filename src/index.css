@@ -1,3 +1,127 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* NitroNation — shared racing-dashboard visual system */
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html { background: #09090b; }
+body {
+  min-width: 320px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(249,115,22,.075), transparent 34rem),
+    radial-gradient(ellipse at 88% 18%, rgba(14,165,233,.045), transparent 30rem),
+    #09090b;
+  color: #f4f4f5;
+}
+
+button, input, select { transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid rgba(251,146,60,.85);
+  outline-offset: 2px;
+}
+
+/* Main workspace and navigation */
+.nitro-header {
+  background: rgba(9,9,11,.88);
+  border-color: rgba(63,63,70,.8);
+  box-shadow: 0 12px 32px rgba(0,0,0,.22);
+}
+.nitro-brand-mark {
+  box-shadow: 0 0 24px rgba(249,115,22,.2), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.nitro-tabs {
+  scrollbar-width: thin;
+  scrollbar-color: #52525b transparent;
+}
+.nitro-tabs button { white-space: nowrap; }
+.nitro-tabs button:not([class*="bg-orange-"]):hover {
+  background: rgba(255,255,255,.055);
+  color: #fff;
+}
+.nitro-sidebar {
+  background: linear-gradient(155deg, rgba(39,39,42,.96), rgba(24,24,27,.96));
+  border-color: rgba(82,82,91,.65);
+  box-shadow: 0 18px 45px rgba(0,0,0,.18);
+}
+.nitro-main { animation: nitro-enter .28s ease both; }
+@keyframes nitro-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Consistent cards across Cars, Runs, Performance, Engineer and Gearbox */
+main section.rounded-xl {
+  border-color: rgba(82,82,91,.62);
+  background: linear-gradient(145deg, rgba(39,39,42,.97), rgba(24,24,27,.98) 72%);
+  box-shadow: 0 14px 36px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+}
+main section.rounded-xl > h2,
+main section.rounded-xl > h3 {
+  letter-spacing: -.025em;
+}
+main section.rounded-xl h2 {
+  text-wrap: balance;
+}
+main section.rounded-xl h3 {
+  color: #f4f4f5;
+}
+
+/* Forms: stronger hierarchy, readable labels and consistent controls */
+main label {
+  line-height: 1.55;
+}
+main input:not([type="checkbox"]),
+main select,
+main textarea {
+  margin-top: .38rem;
+  min-height: 42px;
+  border-color: #3f3f46;
+  background-color: #18181b;
+  color: #fafafa;
+}
+main input::placeholder, main textarea::placeholder { color: #71717a; }
+main input:hover, main select:hover, main textarea:hover { border-color: #71717a; }
+main input:focus, main select:focus, main textarea:focus {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249,115,22,.12);
+}
+
+/* Tables and data-heavy panels */
+main table { border-collapse: separate; border-spacing: 0; }
+main thead th {
+  color: #a1a1aa;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  padding-top: .85rem;
+  padding-bottom: .85rem;
+}
+main tbody tr { transition: background-color .15s ease; }
+main tbody tr:hover { background: rgba(255,255,255,.035); }
+main tbody td { vertical-align: middle; }
+
+/* Buttons feel consistent without overriding semantic status colors */
+main button:not(:disabled) { cursor: pointer; }
+main button:disabled { cursor: not-allowed; }
+main button[class*="rounded-lg"][class*="border"]:not(:disabled):hover {
+  border-color: rgba(251,146,60,.65);
+}
+main button[class*="bg-orange-500"]:not(:disabled):hover,
+main button[class*="bg-emerald-500"]:not(:disabled):hover {
+  filter: brightness(1.08);
+  box-shadow: 0 7px 20px rgba(249,115,22,.13);
+}
+
+/* Responsive spacing and touch-friendly navigation */
+@media (max-width: 1023px) {
+  .nitro-header-inner { align-items: flex-start; flex-direction: column; }
+  .nitro-tabs { width: 100%; max-width: 100%; overflow-x: auto; }
+}
+@media (max-width: 640px) {
+  .nitro-main { padding-top: 1rem; padding-bottom: 1.5rem; }
+  main section.rounded-xl { padding: 1rem; border-radius: 1rem; }
+  .nitro-tabs button { padding-left: .7rem; padding-right: .7rem; }
+}
