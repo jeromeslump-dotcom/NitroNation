@@ -32,7 +32,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const carRuns=runs.filter(r=>r.car_id===car.id&&valid(num(r.final_time_s))&&r.car_snapshot);
   if(!carRuns.length)throw new Error('Il faut au moins un run réel enregistré avec son instantané de transmission.');
   const ordered=[...carRuns].sort((a,b)=>String(a.created_at??'').localeCompare(String(b.created_at??'')));
-  // Ne pas calibrer la proposition sur un départ explicitement perturbé (patinage/cabrage).\n  // On conserve le dernier run perturbé uniquement s'il n'existe aucun run exploitable.\n  const latest=[...ordered].reverse().find(r=>r.launch_feedback!=='spin'&&r.launch_feedback!=='wheelie')??ordered[ordered.length-1];
+  // Le dernier run reste la référence, même s'il y a eu patinage ou cabrage : ces comportements sont des données à analyser, pas des motifs d'exclusion.\n  const latest=ordered[ordered.length-1];
   const olderDifferentBox=ordered.slice(0,-1).filter(r=>!sameBox(latest,r));
   const snapshot=snapshotOf(latest)!;
   const count=num(snapshot.gears_count??car.gears_count);
@@ -87,7 +87,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     const rr=(s?.ratios??[]).slice(0,num(s?.gears_count)).map(num);
     const sameRatios=rr.length===count&&rr.every((v,i)=>Math.abs(v-ratios[i])<0.002);
     return sameRatios&&valid(num(s?.final_drive))&&valid(num(r.vmax_kmh))&&valid(num(r.final_time_s))&&
-      r.launch_feedback!=='spin'&&r.launch_feedback!=='wheelie';
+      true;
   }).map(r=>({
     run:r,rf:num(snapshotOf(r)?.final_drive),vmax:num(r.vmax_kmh),time:num(r.final_time_s),
     endAcceleration:(()=>{
@@ -109,11 +109,11 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     const timeDelta=last.time-first.time;
     const evidence=[
       `RF ${first.rf.toFixed(3)} → ${last.rf.toFixed(3)} : Vmax ${vmaxDelta>=0?'+':''}${vmaxDelta.toFixed(2)} km/h.`,
-      `Écart de temps au mile : ${timeDelta>=0?'+':''}${timeDelta.toFixed(3)} s.`,
+      `Écart de temps au mile : ${timeDelta>=0?'+':''}${timeDelta.toFixed(3)} s.`,\n      `Départs : RF ${first.rf.toFixed(3)} (${first.run.launch_feedback??'non renseigné'}, ${valid(num(first.run.launch_rpm))?Math.round(num(first.run.launch_rpm))+' tr/min':'régime non renseigné'}) ; RF ${last.rf.toFixed(3)} (${last.run.launch_feedback??'non renseigné'}, ${valid(num(last.run.launch_rpm))?Math.round(num(last.run.launch_rpm))+' tr/min':'régime non renseigné'}).`,
       endAcceleration===null?'Accélération moyenne sur le dernier segment indisponible.':`Accélération moyenne après le dernier passage : ${endAcceleration.toFixed(2)} m/s².`
     ];
     if(spread>=0.08&&vmaxDelta<=0.5){
-      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:'Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. La cible peut dépasser ce que la voiture arrive à exploiter sur un mile ; cela ne prouve pas à lui seul un manque de puissance moteur.',evidence,endAcceleration,comparableRuns:comparable.length};
+      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:'Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. Vérifier les régimes et comportements de lancement avant d'attribuer ce plateau à la puissance moteur ; les runs avec patinage restent inclus.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta>1){
       diagnosis={level:'weak',title:'Le rapport plus long semble difficile à tirer',detail:'Le RF plus court obtient une Vmax supérieure au RF plus long. Cela suggère que le moteur exploite moins bien l’allongement sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta< -1){
@@ -133,7 +133,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
 
   const notes=[
     `Run de référence : ${latest.label||'dernier run'} — ${num(latest.final_time_s).toFixed(3).replace('.',',')} s, ${measuredVmax.toFixed(1).replace('.',',')} km/h et ${arrivalRpm?Math.round(arrivalRpm).toLocaleString('fr-FR')+' tr/min':'régime d’arrivée non renseigné'}.`,
-    `Candidat Vmax : RF ${targetRf.toFixed(3).replace('.',',')} pour viser ${targetVmax.toFixed(1).replace('.',',')} km/h.`,
+    `Comportement au départ du run de référence : ${latest.launch_feedback??'non renseigné'}${valid(num(latest.launch_rpm))?` à ${Math.round(num(latest.launch_rpm)).toLocaleString('fr-FR')} tr/min`:''}. Le départ n'est pas un critère d'exclusion.`,\n    `Candidat Vmax : RF ${targetRf.toFixed(3).replace('.',',')} pour viser ${targetVmax.toFixed(1).replace('.',',')} km/h.`,
     arrivalRpm
       ? `Contrainte régime : RF admissible de ${(rpmMinRf as number).toFixed(3).replace('.',',')} à ${(rpmMaxRf as number).toFixed(3).replace('.',',')} pour rester entre ${Math.round(min)} et ${Math.round(max)} tr/min à l’arrivée.`
       : 'Aucun régime d’arrivée enregistré : seule la contrainte de Vmax peut être utilisée pour ce calcul.',
