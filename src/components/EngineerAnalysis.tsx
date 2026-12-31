@@ -19,7 +19,7 @@ export default function EngineerAnalysis({car,runs,targetVmax}:Props) {
       <section className={panel}>
         <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><div><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2><p className="text-xs text-zinc-500">Boîte recalculée à partir d’un run réel et de la Vmax souhaitée.</p></div></div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm mt-5">
-          <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">RF du run de référence</p><p className="font-semibold mt-1">{fmt(Number((proposal.comparison?.reference.car_snapshot as Partial<Car>|undefined)?.final_drive??car.final_drive))}</p></div>
+          <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">RF du run de référence</p><p className="font-semibold mt-1">{fmt(proposal.referenceFinalDrive)}</p></div>
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">RF proposé</p><p className="font-semibold mt-1 text-sky-300">{fmt(proposal.finalDrive)}</p></div>
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">Objectif Vmax</p><p className="font-semibold mt-1">{fmt(proposal.targetVmax,1)} km/h</p></div>
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">Vmax réelle de référence</p><p className="font-semibold mt-1">{fmt(proposal.measuredVmax,1)} km/h</p></div>
