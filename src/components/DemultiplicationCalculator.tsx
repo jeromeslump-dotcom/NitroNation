@@ -89,10 +89,6 @@ export default function DemultiplicationCalculator({ car, suggestedVmax, onCarUp
         gears_count: gearCount,
         final_drive: calculation.rf,
         ratios,
-        optimal_min_rpm: read(optimalMinRpm),
-        optimal_max_rpm: read(optimalMaxRpm),
-        max_ecu_rpm: limiter,
-        reference_speed_1st_kmh: read(speedAtFiveFive),
         updated_at: new Date().toISOString()
       }).eq('id', car.id).eq('user_id', user.id).select('*').single();
       if (error) throw error;
