@@ -35,13 +35,13 @@ export default function EngineerAnalysis({car,runs,targetVmax,onCarUpdated,onGoT
     }
   }
   const target=read(targetVmax);
-  if(!target)return <section className={panel}><div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2></div><p className="mt-3 text-sm text-zinc-400">Renseigne d’abord la Vmax souhaitée dans l’onglet Démultiplication. L’ingénieur utilisera cette cible et la Vmax réellement mesurée sur ton meilleur run pour recalculer le RF.</p></section>;
+  if(!target)return <section className={panel}><div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2></div><p className="mt-3 text-sm text-zinc-400">Renseigne d’abord la Vmax souhaitée dans l’onglet Démultiplication. L’ingénieur utilisera cette cible, le dernier run réel et son régime d’arrivée pour calculer un RF compatible avec les deux contraintes.</p></section>;
   try {
     const proposal=optimizeCarSetup(car,runs,target);
     const comparison=proposal.comparison;
     return <div className="space-y-6">
       <section className={panel}>
-        <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><div><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2><p className="text-xs text-zinc-500">Boîte recalculée à partir d’un run réel et de la Vmax souhaitée.</p></div></div>
+        <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><div><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2><p className="text-xs text-zinc-500">RF recalculé à partir du dernier run réel, de la Vmax cible et du régime à l’arrivée.</p></div></div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm mt-5">
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">RF du run de référence</p><p className="font-semibold mt-1">{fmt(proposal.referenceFinalDrive)}</p></div>
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">RF proposé</p><p className="font-semibold mt-1 text-sky-300">{fmt(proposal.finalDrive)}</p></div>
@@ -51,6 +51,18 @@ export default function EngineerAnalysis({car,runs,targetVmax,onCarUpdated,onGoT
           <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">Temps réel de référence</p><p className="font-semibold mt-1">{fmt(proposal.referenceTime)} s</p></div>
         </div>
         <p className="mt-4 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-sm text-sky-200">Objectif : {proposal.targetVmax>proposal.measuredVmax?'augmenter':proposal.targetVmax<proposal.measuredVmax?'réduire':'conserver'} la Vmax de <b>{fmt(proposal.measuredVmax,1)} à {fmt(proposal.targetVmax,1)} km/h</b>.</p>
+        <div className={`mt-3 rounded-lg border p-3 text-sm ${proposal.rpmConflict?'border-amber-700/70 bg-amber-950/20':'border-emerald-900/70 bg-emerald-950/20'}`}>
+          <p className="font-semibold">{proposal.rpmConflict?'⚠️ Conflit entre les deux objectifs':'✓ Les deux objectifs sont compatibles'}</p>
+          <div className="mt-2 grid sm:grid-cols-2 gap-2 text-xs">
+            <p>RF demandé par la Vmax : <b className="font-mono">{fmt(proposal.targetFinalDrive)}</b></p>
+            <p>RF retenu avec la contrainte régime : <b className="font-mono">{fmt(proposal.finalDrive)}</b></p>
+            <p>Régime actuel à l’arrivée : <b>{fmt(proposal.arrivalRpm,0)} tr/min</b></p>
+            <p>Régime estimé avec le RF proposé : <b>{fmt(proposal.predictedArrivalRpm,0)} tr/min</b></p>
+            <p>Vmax estimée avec le RF retenu : <b>{fmt(proposal.predictedVmax,1)} km/h</b></p>
+            <p>Plage optimale : <b>{fmt(car.optimal_min_rpm,0)}–{fmt(car.optimal_max_rpm,0)} tr/min</b></p>
+          </div>
+          <p className="mt-2 text-xs text-zinc-300">{proposal.rpmConflict?'Le RF calculé uniquement pour la Vmax sortirait de la plage de régime. L’ingénieur privilégie la limite de régime et indique que la cible Vmax ne peut pas être garantie avec cette contrainte.':'Le RF calculé pour la Vmax maintient aussi le régime d’arrivée dans la plage optimale.'}</p>
+        </div>
         <h3 className="font-semibold mt-5 mb-2">Boîte proposée — résultats</h3>
         <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th className="pr-3">RP après passage</th><th>Vmax au rupteur</th></tr></thead><tbody>{proposal.rows.map((row,i)=><tr key={row.gear} className="border-b border-zinc-800/60"><td className="py-3 pr-3 text-orange-300">{row.gear}{row.gear===1?'ʳᵉ':'ᵉ'}</td><td className="pr-3 font-mono text-sky-300">{fmt(row.rb)}</td><td className="pr-3 font-mono text-sky-300">{fmt(row.rf)}</td><td className="pr-3 font-mono">{fmt(row.dt)}</td><td className="pr-3 font-mono">{i===0?'Départ':fmt(row.rpmAfter,0)+' tr/min'}</td><td className="font-mono text-emerald-300">{fmt(row.vmax,1)} km/h</td></tr>)}</tbody></table></div>
         <div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Régime avant</th><th>Régime après visé</th><th>Coupure connue</th></tr></thead><tbody>{proposal.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{fmt(s.shiftRpm,0)} tr/min</td><td>{fmt(s.afterShiftRpm,0)} tr/min</td><td>{fmt(s.cutMs,0)} ms</td></tr>)}</tbody></table></div>
