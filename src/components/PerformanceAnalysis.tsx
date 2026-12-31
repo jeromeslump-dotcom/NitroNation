@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
-import { optimizeCarSetup } from '../lib/optimizer';
-import { BarChart3, Gauge, Flag, Timer, Trophy, TrendingUp, Settings2 } from 'lucide-react';
+import { BarChart3, Gauge, Flag, Timer, Trophy, Settings2 } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
 const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
@@ -66,39 +65,6 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         </div>
       </section>
     </>}
-
-    <section className={panel + " space-y-4"}>
-      <div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-emerald-400"/><h3 className="font-semibold">Nouvelle transmission — simulation complète du mile</h3></div>
-      {!car ? <p className="text-sm text-zinc-500">Sélectionne une voiture.</p> : (() => {
-        try {
-          const proposal = optimizeCarSetup(car, runs);
-          return <>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-              <Value label="Rapport final (RF)" value={fmt(proposal.finalDrive)}/>
-              <Value label="Lancement du run de référence" value={proposal.launchRpm == null ? '—' : `${fmt(proposal.launchRpm,0)} tr/min`}/>
-              <Value label="Régime estimé à l’arrivée" value={proposal.arrivalRpm == null ? 'Non calculable sans mesure' : `${fmt(proposal.arrivalRpm,0)} tr/min`}/>
-              <Value label="Temps simulé avec accélération corrigée" value={`${fmt(proposal.mileTime)} s`}/><Value label="Temps brut simulé" value={`${fmt(proposal.theoreticalTime)} s`}/><Value label="Vitesse estimée à l’arrivée" value={`${fmt(proposal.arrivalSpeedKmh,1)} km/h`}/><Value label="Rapport à l’arrivée" value={`${proposal.arrivalGear}e`}/>
-            </div>
-            <div>
-              <p className="text-xs text-zinc-500 mb-2">Nouvelle boîte calculée par simulation (RF et rapports actifs)</p>
-              <div className="flex flex-wrap gap-2">{proposal.gears.map((ratio, i) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'re':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Distance</th><th>Temps</th><th>Vitesse</th><th>Régime avant</th><th>Régime après</th><th>Coupure</th></tr></thead><tbody>
-                {proposal.shifts.map(s => <tr key={s.gear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{fmt(s.distanceM,1)} m</td><td>{fmt(s.timeS)} s</td><td>{fmt(s.speedKmh,1)} km/h</td><td>{fmt(s.shiftRpm,0)} tr/min</td><td>{fmt(s.afterShiftRpm,0)} tr/min</td><td>{fmt(s.cutMs,0)} ms</td></tr>)}
-              </tbody></table>
-            </div>
-            <div className="rounded-lg bg-zinc-800/50 p-3 text-xs text-zinc-300 space-y-2">
-              <p className="font-semibold">Méthode et diagnostics{proposal.calibrationRun ? ` · calibré sur ${proposal.calibrationRun}` : ''}</p>
-              {proposal.notes.map((note, i) => <p key={i}>• {note}</p>)}
-              <p className="text-emerald-300">Le temps brut est calculé sans correction. Le temps corrigé est recalculé en appliquant le coefficient d’accélération issu des passages réellement mesurés : les vitesses, distances, temps et positions des changements de rapports sont donc tous recalculés. Le même coefficient est conservé pour chaque configuration testée.</p>
-            </div>
-          </>;
-        } catch (error) {
-          return <p className="text-sm text-amber-400">{error instanceof Error ? error.message : 'Données insuffisantes pour calculer une proposition.'}</p>;
-        }
-      })()}
-    </section>
 
     <section className={panel + " space-y-3"}>
       <div className="flex items-center gap-2"><Settings2 className="w-5 h-5 text-orange-400"/><h3 className="font-semibold">Comparaison de tous les runs</h3></div>
