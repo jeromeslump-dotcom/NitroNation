@@ -15,33 +15,24 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
       .filter(run => run.final_time_s != null && Number.isFinite(Number(run.final_time_s)) && Number(run.final_time_s) > 0)
       .sort((a, b) => Number(a.final_time_s) - Number(b.final_time_s));
     const bestSpeed = rows.filter(run => run.vmax_kmh != null && Number.isFinite(Number(run.vmax_kmh)) && Number(run.vmax_kmh) > 0).sort((a, b) => Number(b.vmax_kmh) - Number(a.vmax_kmh))[0] ?? null;
-    return { rows, best: rows[0] ?? null, bestSpeed, latest: [...rows].sort((a,b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0] ?? null };
+    return { rows, best: rows[0] ?? null, bestSpeed };
   }, [car, runs]);
 
   if (!car) return <section className={panel}><h2 className="font-semibold text-lg">Analyse des performances</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour analyser ses runs enregistrés.</p></section>;
 
   const { rows, best, bestSpeed } = data;
   const snapshot = best?.car_snapshot;
-  const currentRatios = Array.isArray(car.ratios) ? car.ratios.slice(0, car.gears_count) : [];
-  const bestRatios = Array.isArray(snapshot?.ratios) ? snapshot.ratios.slice(0, Number(snapshot?.gears_count ?? 0) || snapshot.ratios.length) : [];
-  const sameRatios = currentRatios.length === bestRatios.length && currentRatios.every((value, index) => Math.abs(Number(value) - Number(bestRatios[index])) < 0.0005);
-  const sameFinalDrive = car.final_drive != null && snapshot?.final_drive != null && Math.abs(Number(car.final_drive) - Number(snapshot.final_drive)) < 0.0005;
-  const setupMatchesBest = sameRatios && sameFinalDrive && car.gears_count === Number(snapshot?.gears_count ?? car.gears_count);
   const ratios = Array.isArray(snapshot?.ratios) ? snapshot.ratios : [];
   const gearCount = Number(snapshot?.gears_count ?? 0);
   const bestTimeShifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
   const bestSpeedShifts: ShiftPoint[] = Array.isArray(bestSpeed?.shifts) ? bestSpeed.shifts : [];
-  const passageNumbers = [...new Set(rows.flatMap(run =>
-    (Array.isArray(run.shifts) ? run.shifts : [])
-      .filter(shift => Number.isFinite(Number(shift.gear)) && Number(shift.gear) > 0)
-      .map(shift => Number(shift.gear))
-  ))].sort((a, b) => a - b);
+
 
   return <div className="space-y-6">
     <section className={panel}>
       <div className="flex items-center gap-2"><BarChart3 className="w-5 h-5 text-orange-400"/><div><h2 className="font-semibold text-lg">Analyse des performances — {car.name}</h2><p className="text-xs text-zinc-500">Analyse basée uniquement sur les runs réellement enregistrés.</p></div></div>
       {rows.length === 0 ? <p className="text-sm text-zinc-400 mt-5">Aucun run avec un temps au mile valide pour cette voiture. Enregistre un run pour commencer l’analyse.</p> : <>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-5">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 mt-5">
           <Stat icon={<Trophy className="w-4 h-4"/>} label="Meilleur temps" value={`${fmt(Number(best!.final_time_s))} s`} detail={best!.label}/>
           <Stat icon={<Timer className="w-4 h-4"/>} label="Nombre de runs" value={String(rows.length)} detail="Avec temps au mile valide"/>
           <Stat icon={<Gauge className="w-4 h-4"/>} label="Meilleure vitesse d’arrivée" value={bestSpeed ? `${fmt(bestSpeed.vmax_kmh,1)} km/h` : '—'} detail={bestSpeed ? bestSpeed.label || 'Run sans nom' : 'Aucune mesure disponible'}/>
