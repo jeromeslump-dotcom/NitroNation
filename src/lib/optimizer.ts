@@ -2,7 +2,7 @@ import type { Car, Run } from './supabase';
 
 export type ShiftRecommendation = { gear:number; shiftRpm:number; afterShiftRpm:number; cutMs:number };
 export type GearAnalysisRow = { gear:number; rb:number; rf:number; dt:number; rpmAfter:number|null; vmax:number };
-export type RunComparison = { reference:Run; test:Run; timeDelta:number|null; vmaxDelta:number|null };
+export type RunComparison = { reference:Run; test:Run; timeDelta:number|null; vmaxDelta:number|null };\nexport type TransmissionDiagnosis = { level:'good'|'weak'|'limit'|'uncertain'; title:string; detail:string; evidence:string[]; endAcceleration:number|null; comparableRuns:number };
 export type CarOptimization = {
   finalDrive:number; referenceFinalDrive:number; targetFinalDrive:number;
   rpmConstraintFinalDrive:number|null; arrivalRpm:number|null; predictedArrivalRpm:number|null;
@@ -10,7 +10,7 @@ export type CarOptimization = {
   gears:number[]; rows:GearAnalysisRow[];
   launchRpm:number|null; launchFeedback:'spin'|'good'|'wheelie'|null;
   shifts:ShiftRecommendation[]; referenceTime:number; referenceRun:string;
-  measuredVmax:number; targetVmax:number; comparison:RunComparison|null; notes:string[];
+  measuredVmax:number; targetVmax:number; comparison:RunComparison|null; diagnosis:TransmissionDiagnosis; notes:string[];
 };
 const round3=(v:number)=>Math.round(v*1000)/1000;
 const valid=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0;
@@ -80,6 +80,50 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     gear:i+1,shiftRpm:max,afterShiftRpm:rows[i+1].rpmAfter??min,cutMs:shiftCut
   }));
 
+  // Analyse les essais comparables : même étagement, RF différent et départ exploitable.
+  // Les départs avec patinage/cabrage sont écartés pour ne pas attribuer leur perte au RF.
+  const comparable=ordered.filter(r=>{
+    const s=snapshotOf(r);
+    const rr=(s?.ratios??[]).slice(0,num(s?.gears_count)).map(num);
+    const sameRatios=rr.length===count&&rr.every((v,i)=>Math.abs(v-ratios[i])<0.002);
+    return sameRatios&&valid(num(s?.final_drive))&&valid(num(r.vmax_kmh))&&valid(num(r.final_time_s))&&
+      r.launch_feedback!=='spin'&&r.launch_feedback!=='wheelie';
+  }).map(r=>({
+    run:r,rf:num(snapshotOf(r)?.final_drive),vmax:num(r.vmax_kmh),time:num(r.final_time_s),
+    endAcceleration:(()=>{
+      const points=[...(r.shifts??[])].filter(p=>valid(num(p.time_s))&&valid(num(p.speed_kmh))).sort((x,y)=>num(x.time_s)-num(y.time_s));
+      const last=points[points.length-1],dt=last?num(r.final_time_s)-num(last.time_s):0;
+      return last&&dt>0&&valid(num(r.vmax_kmh))?(num(r.vmax_kmh)-num(last.speed_kmh))/3.6/dt:null;
+    })()
+  })).sort((a,b)=>a.rf-b.rf);
+  const endAcceleration=(()=>{
+    const points=[...(latest.shifts??[])].filter(p=>valid(num(p.time_s))&&valid(num(p.speed_kmh))).sort((x,y)=>num(x.time_s)-num(y.time_s));
+    const last=points[points.length-1],dt=last?num(latest.final_time_s)-num(last.time_s):0;
+    return last&&dt>0&&valid(measuredVmax)?(measuredVmax-num(last.speed_kmh))/3.6/dt:null;
+  })();
+  let diagnosis:TransmissionDiagnosis={level:'uncertain',title:'Capacité moteur à confirmer',detail:'Les essais comparables ne suffisent pas encore à isoler l’effet du RF.',evidence:[],endAcceleration,comparableRuns:comparable.length};
+  if(comparable.length>=2){
+    const first=comparable[0],last=comparable[comparable.length-1];
+    const spread=last.rf-first.rf;
+    const vmaxDelta=last.vmax-first.vmax;
+    const timeDelta=last.time-first.time;
+    const evidence=[
+      `RF ${first.rf.toFixed(3)} → ${last.rf.toFixed(3)} : Vmax ${vmaxDelta>=0?'+':''}${vmaxDelta.toFixed(2)} km/h.`,
+      `Écart de temps au mile : ${timeDelta>=0?'+':''}${timeDelta.toFixed(3)} s.`,
+      endAcceleration===null?'Accélération moyenne sur le dernier segment indisponible.':`Accélération moyenne après le dernier passage : ${endAcceleration.toFixed(2)} m/s².`
+    ];
+    if(spread>=0.08&&vmaxDelta<=0.5){
+      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:'Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. La cible peut dépasser ce que la voiture arrive à exploiter sur un mile ; cela ne prouve pas à lui seul un manque de puissance moteur.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }else if(spread>=0.08&&vmaxDelta>1){
+      diagnosis={level:'good',title:'L’allongement améliore encore la Vmax',detail:'La Vmax progresse avec un RF plus long : la transmission précédente était probablement trop courte.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }else if(spread>=0.08&&vmaxDelta< -1){
+      diagnosis={level:'weak',title:'L’allongement semble trop important',detail:'La Vmax baisse avec un RF plus long. Le moteur ne semble pas réussir à exploiter ce rapport sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }else{
+      diagnosis={level:'uncertain',title:'Effet du RF encore peu net',detail:'Les écarts de Vmax sont trop faibles pour conclure. Les différences de lancement et de conditions peuvent encore influencer les résultats.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }
+  }else if(comparable.length===1){
+    diagnosis={...diagnosis,detail:'Un seul essai exploitable avec le même étagement. Un deuxième essai avec un RF différent et un départ propre permettra de mesurer la tendance.',evidence:[`Accélération moyenne après le dernier passage : ${endAcceleration===null?'indisponible':endAcceleration.toFixed(2)+' m/s²'}.`]};
+  }
   const prior=olderDifferentBox.length?[...olderDifferentBox].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
   const comparison=prior?{
     reference:prior,test:latest,
@@ -98,7 +142,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
       : 'Les deux objectifs sont compatibles : le RF proposé respecte la cible Vmax estimée et la plage de régime à l’arrivée.',
     `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
     'Les rapports RB sont conservés à l’identique : seul le RF change pour isoler son effet pendant le prochain essai.',
-    'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible peut empêcher de l’atteindre.'
+    `Diagnostic essais : ${diagnosis.title}. ${diagnosis.detail}`,\n    'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible et la distance du mile peuvent empêcher de l’atteindre.'
   ];
   return {
     finalDrive:rf,referenceFinalDrive:oldRf,targetFinalDrive:targetRf,
@@ -107,6 +151,6 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     gears,rows,launchRpm:latest.launch_rpm==null?null:num(latest.launch_rpm),
     launchFeedback:latest.launch_feedback??null,shifts,
     referenceTime:num(latest.final_time_s),referenceRun:latest.label||'Dernier run',
-    measuredVmax,targetVmax,comparison,notes
+    measuredVmax,targetVmax,comparison,diagnosis,notes
   };
 }
