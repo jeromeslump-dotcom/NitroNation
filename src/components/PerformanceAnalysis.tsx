@@ -20,8 +20,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
 
   if (!car) return <section className={panel}><h2 className="font-semibold text-lg">Analyse des performances</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour analyser ses runs enregistrés.</p></section>;
 
-  const { rows, best, bestSpeed, latest } = data;
-  const delta = best && latest ? Number(latest.final_time_s) - Number(best.final_time_s) : null;
+  const { rows, best, bestSpeed } = data;
   const snapshot = best?.car_snapshot;
   const currentRatios = Array.isArray(car.ratios) ? car.ratios.slice(0, car.gears_count) : [];
   const bestRatios = Array.isArray(snapshot?.ratios) ? snapshot.ratios.slice(0, Number(snapshot?.gears_count ?? 0) || snapshot.ratios.length) : [];
@@ -30,7 +29,8 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   const setupMatchesBest = sameRatios && sameFinalDrive && car.gears_count === Number(snapshot?.gears_count ?? car.gears_count);
   const ratios = Array.isArray(snapshot?.ratios) ? snapshot.ratios : [];
   const gearCount = Number(snapshot?.gears_count ?? 0);
-  const shifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
+  const bestTimeShifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
+  const bestSpeedShifts: ShiftPoint[] = Array.isArray(bestSpeed?.shifts) ? bestSpeed.shifts : [];
   const passageNumbers = [...new Set(rows.flatMap(run =>
     (Array.isArray(run.shifts) ? run.shifts : [])
       .filter(shift => Number.isFinite(Number(shift.gear)) && Number(shift.gear) > 0)
@@ -45,7 +45,6 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           <Stat icon={<Trophy className="w-4 h-4"/>} label="Meilleur temps" value={`${fmt(Number(best!.final_time_s))} s`} detail={best!.label}/>
           <Stat icon={<Timer className="w-4 h-4"/>} label="Nombre de runs" value={String(rows.length)} detail="Avec temps au mile valide"/>
           <Stat icon={<Gauge className="w-4 h-4"/>} label="Meilleure vitesse d’arrivée" value={bestSpeed ? `${fmt(bestSpeed.vmax_kmh,1)} km/h` : '—'} detail={bestSpeed ? bestSpeed.label || 'Run sans nom' : 'Aucune mesure disponible'}/>
-          <Stat icon={<TrendingUp className="w-4 h-4"/>} label="Dernier run vs record" value={delta == null ? '—' : `${delta > 0 ? '+' : ''}${fmt(delta)} s`} detail={delta == null ? 'Pas de comparaison' : delta < 0.0005 ? 'Égal au meilleur temps' : delta > 0 ? 'Plus lent que le record' : 'Nouveau meilleur temps'} tone={delta != null && delta <= 0 ? 'good' : 'normal'}/>
         </div>
       </>}
     </section>
@@ -55,81 +54,27 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         <div className="flex items-center gap-2"><Trophy className="w-5 h-5 text-amber-400"/><h3 className="font-semibold">Configuration du meilleur run</h3></div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
           <Value label="Run" value={best.label || 'Sans nom'}/>
-          <Value label="Date" value={dateLabel(best.created_at)}/>
           <Value label="Lancement" value={best.launch_rpm == null ? 'Non renseigné' : `${fmt(best.launch_rpm,0)} tr/min`}/>
           <Value label="Régime à l’arrivée" value={best.arrival_rpm == null ? 'Non renseigné' : `${fmt(best.arrival_rpm,0)} tr/min`}/>
           <Value label="Temps au mile" value={`${fmt(best.final_time_s)} s`}/>
           <Value label="Vmax" value={best.vmax_kmh == null ? 'Non renseignée' : `${fmt(best.vmax_kmh,1)} km/h`}/>
-          <Value label="Rapport final (RF)" value={fmt(snapshot?.final_drive ?? null)}/>
           <Value label="Temps de coupure" value={snapshot?.shift_time_ms == null ? 'Non renseigné' : `${fmt(snapshot.shift_time_ms,0)} ms`}/>
         </div>
-        {ratios.length > 0 && <div><p className="text-xs text-zinc-500 mb-2">Rapports utilisés lors de ce run</p><div className="flex flex-wrap gap-2">{ratios.slice(0, gearCount || ratios.length).map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
+        {(ratios.length > 0 || snapshot?.final_drive != null) && <div><p className="text-xs text-zinc-500 mb-2">Rapports utilisés lors de ce run</p><div className="flex flex-wrap gap-2">{snapshot?.final_drive != null && <span className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">RF</span> <b className="font-mono">{fmt(snapshot.final_drive)}</b></span>}{ratios.slice(0, gearCount || ratios.length).map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
         {!snapshot && <p className="text-xs text-amber-400">Cet ancien run ne contient pas d’instantané complet de la voiture.</p>}
       </section>
 
-      <section className={panel + " space-y-3"}>
-        <h3 className="font-semibold">Mesures de passage du meilleur run</h3>
-        {shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée pour ce run.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{shifts.map((shift,i)=><tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
+      <section className={panel + " space-y-4"}>
+        <h3 className="font-semibold">Comparaison des mesures de passage</h3>
+        <div className="grid lg:grid-cols-2 gap-4">
+          {[{ title: 'Meilleur temps au mile', run: best, shifts: bestTimeShifts }, { title: 'Meilleure vitesse d’arrivée', run: bestSpeed, shifts: bestSpeedShifts }].map((item, index) => <div key={index} className="rounded-lg border border-zinc-800 p-3 min-w-0">
+            <h4 className="font-semibold text-orange-400">{item.title}</h4>
+            <p className="text-xs text-zinc-500 mt-1 mb-3">{item.run?.label || 'Aucun run disponible'}{item.run ? ` · ${fmt(item.run.final_time_s)} s · ${item.run.vmax_kmh == null ? 'Vmax —' : `${fmt(item.run.vmax_kmh,1)} km/h`}` : ''}</p>
+            {item.shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée.</p> : <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{item.shifts.map((shift, i) => <tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
+          </div>)}
+        </div>
       </section>
     </>}
-
-    <section className={panel + " space-y-4"}>
-      <div>
-        <h3 className="font-semibold">Comparaison détaillée des passages</h3>
-        <p className="text-xs text-zinc-500 mt-1">Pour chaque changement de rapport, compare le temps écoulé depuis le départ, la vitesse et le régime réellement relevés. Les runs restent identifiés avec leurs réglages propres.</p>
-      </div>
-      {passageNumbers.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage disponible pour cette voiture.</p> : passageNumbers.map(gear => {
-        const entries = rows.flatMap(run => {
-          const shift = (Array.isArray(run.shifts) ? run.shifts : []).find(item => Number(item.gear) === gear);
-          return shift ? [{ run, shift }] : [];
-        });
-        const times = entries.map(entry => Number(entry.shift.time_s)).filter(Number.isFinite);
-        const minTime = times.length ? Math.min(...times) : null;
-        const maxTime = times.length ? Math.max(...times) : null;
-        return <div key={gear} className="rounded-lg border border-zinc-800 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-800/60 px-3 py-2">
-            <h4 className="font-semibold text-orange-400">{gear} → {gear + 1}</h4>
-            <span className="text-xs text-zinc-400">{entries.length} run{entries.length > 1 ? 's' : ''} avec cette mesure{minTime != null && maxTime != null ? ` · écart de ${fmt(maxTime - minTime, 2)} s entre les relevés` : ''}</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[760px]">
-              <thead><tr className="text-left text-zinc-500 border-b border-zinc-800">
-                <th className="px-3 py-2">Run (classé par temps au mile)</th><th>Temps de course au passage</th><th>Vitesse</th><th>Accélération moyenne</th><th>Régime</th><th>RF</th><th>Rapport</th>
-              </tr></thead>
-              <tbody>{entries.map(({run, shift}) => {
-                const runSnapshot = run.car_snapshot;
-                const runRatios = Array.isArray(runSnapshot?.ratios) ? runSnapshot.ratios : [];
-                const ratioFrom = runRatios[gear - 1];
-                const ratioTo = runRatios[gear];
-        
-                return <tr key={run.id} className="border-b border-zinc-800/50 last:border-0">
-                  <td className="px-3 py-2"><span className="font-medium">{run.label || 'Run sans nom'}</span><span className="block text-zinc-500 mt-0.5">{dateLabel(run.created_at)} · {fmt(run.final_time_s)} s au mile</span></td>
-                  <td className={`font-mono `}>{fmt(shift.time_s, 2)} s</td>
-                  <td className="font-mono">{fmt(shift.speed_kmh, 1)} km/h</td>
-                  <td className="font-mono">{(() => {
-                    const orderedShifts = (Array.isArray(run.shifts) ? run.shifts : [])
-                      .filter(point => Number.isFinite(Number(point.time_s)) && Number.isFinite(Number(point.speed_kmh)))
-                      .sort((a, b) => Number(a.time_s) - Number(b.time_s));
-                    const currentIndex = orderedShifts.findIndex(point => point === shift || (Number(point.gear) === Number(shift.gear) && Number(point.time_s) === Number(shift.time_s)));
-                    const previous = currentIndex > 0 ? orderedShifts[currentIndex - 1] : null;
-                    const elapsed = Number(shift.time_s) - (previous ? Number(previous.time_s) : 0);
-                    const previousSpeed = previous ? Number(previous.speed_kmh) : 0;
-                    const acceleration = elapsed > 0
-                      ? ((Number(shift.speed_kmh) - previousSpeed) / 3.6) / elapsed
-                      : null;
-                    return acceleration == null || !Number.isFinite(acceleration) ? '—' : `${fmt(acceleration, 2)} m/s²`;
-                  })()}</td>
-                  <td className="font-mono">{shift.rpm == null ? '—' : `${fmt(shift.rpm, 0)} tr/min`}</td>
-                  <td className="font-mono">{fmt(runSnapshot?.final_drive ?? null)}</td>
-                  <td className="font-mono">{ratioFrom == null || ratioTo == null ? '—' : `${fmt(ratioFrom)} → ${fmt(ratioTo)}`}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-        </div>;
-      })}
-      <p className="text-xs text-zinc-500">Le temps indiqué est simplement le chronomètre total depuis le départ au moment du passage. Ce n’est pas la durée de coupure. Compare les mesures avec le temps final au mile et les réglages de chaque run.</p>
-    </section>
 
     <section className={panel + " space-y-4"}>
       <div className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-emerald-400"/><h3 className="font-semibold">Nouvelle transmission — simulation complète du mile</h3></div>
