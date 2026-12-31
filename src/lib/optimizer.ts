@@ -115,9 +115,9 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     if(spread>=0.08&&vmaxDelta<=0.5){
       diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:'Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. La cible peut dépasser ce que la voiture arrive à exploiter sur un mile ; cela ne prouve pas à lui seul un manque de puissance moteur.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta>1){
-      diagnosis={level:'good',title:'L’allongement améliore encore la Vmax',detail:'La Vmax progresse avec un RF plus long : la transmission précédente était probablement trop courte.',evidence,endAcceleration,comparableRuns:comparable.length};
+      diagnosis={level:'weak',title:'Le rapport plus long semble difficile à tirer',detail:'Le RF plus court obtient une Vmax supérieure au RF plus long. Cela suggère que le moteur exploite moins bien l’allongement sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta< -1){
-      diagnosis={level:'weak',title:'L’allongement semble trop important',detail:'La Vmax baisse avec un RF plus long. Le moteur ne semble pas réussir à exploiter ce rapport sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
+      diagnosis={level:'good',title:'L’allongement améliore encore la Vmax',detail:'Le RF plus long obtient une Vmax supérieure : la transmission précédente était probablement trop courte et l’allongement reste bénéfique.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else{
       diagnosis={level:'uncertain',title:'Effet du RF encore peu net',detail:'Les écarts de Vmax sont trop faibles pour conclure. Les différences de lancement et de conditions peuvent encore influencer les résultats.',evidence,endAcceleration,comparableRuns:comparable.length};
     }
