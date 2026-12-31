@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Car } from '../lib/supabase';
-import { Calculator, Info, RotateCcw } from 'lucide-react';
+import { supabase, type Car } from '../lib/supabase';
+import { Calculator, Info, RotateCcw, Save } from 'lucide-react';
 
 const panel = 'bg-zinc-900 border border-zinc-800 rounded-xl p-5';
 const field = 'w-full min-w-20 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500';
@@ -16,15 +16,17 @@ const read = (value: string): number | null => {
 
 type GearRow = { gear: number; rb: number; rf: number; dt: number; rpmAfter: number | null; vmax: number };
 
-interface Props { car: Car | null; suggestedVmax: number | null }
+interface Props { car: Car | null; suggestedVmax: number | null; onCarUpdated: (car: Car) => void }
 
-export default function DemultiplicationCalculator({ car, suggestedVmax }: Props) {
+export default function DemultiplicationCalculator({ car, suggestedVmax, onCarUpdated }: Props) {
   const [gearCount, setGearCount] = useState(4);
   const [optimalMinRpm, setOptimalMinRpm] = useState('');
   const [optimalMaxRpm, setOptimalMaxRpm] = useState('');
   const [revLimiter, setRevLimiter] = useState('');
   const [speedAtFiveFive, setSpeedAtFiveFive] = useState('');
   const [targetVmax, setTargetVmax] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
 
   // Recharge les données de la voiture à chaque changement de sélection.
   useEffect(() => {
@@ -75,6 +77,35 @@ export default function DemultiplicationCalculator({ car, suggestedVmax }: Props
     return { rows, error: null as string | null, rf };
   }, [gearCount, optimalMinRpm, optimalMaxRpm, speedAtFiveFive, targetVmax]);
 
+  async function saveGearbox() {
+    if (!car || !ready || calculation.rf == null) return;
+    setSaving(true);
+    setSaveNotice('');
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) throw new Error('Ta session a expiré. Reconnecte-toi avant d’enregistrer.');
+      const ratios = Array.from({ length: 9 }, (_, i) => calculation.rows[i]?.rb ?? null);
+      const { data, error } = await supabase.from('cars').update({
+        gears_count: gearCount,
+        final_drive: calculation.rf,
+        ratios,
+        optimal_min_rpm: read(optimalMinRpm),
+        optimal_max_rpm: read(optimalMaxRpm),
+        max_ecu_rpm: limiter,
+        reference_speed_1st_kmh: read(speedAtFiveFive),
+        updated_at: new Date().toISOString()
+      }).eq('id', car.id).eq('user_id', user.id).select('*').single();
+      if (error) throw error;
+      if (!data) throw new Error('Supabase n’a retourné aucune fiche voiture mise à jour.');
+      onCarUpdated(data as Car);
+      setSaveNotice('Boîte enregistrée sur la fiche voiture. Les prochains runs conserveront ces rapports.');
+    } catch (error) {
+      setSaveNotice(error instanceof Error ? error.message : 'Impossible d’enregistrer cette boîte.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function reset() {
     setGearCount(car?.gears_count ?? 4);
     setOptimalMinRpm(car?.optimal_min_rpm != null ? String(car.optimal_min_rpm) : '');
@@ -103,15 +134,17 @@ export default function DemultiplicationCalculator({ car, suggestedVmax }: Props
         <label className="block text-sm text-zinc-400">Vitesse de référence en 1ʳᵉ au rupteur (km/h)
           <input type="text" inputMode="decimal" value={speedAtFiveFive} onChange={e => setSpeedAtFiveFive(e.target.value)} className={field} placeholder="Ex. : 35"/>
         </label>
-        <label className="block text-sm text-zinc-400">Vmax souhaitée sur le dernier rapport (km/h)
+        <label className="block text-sm text-zinc-400 sm:col-span-2">Vmax souhaitée sur le dernier rapport (km/h)
           <input type="text" inputMode="decimal" value={targetVmax} onChange={e => setTargetVmax(e.target.value)} className={field} placeholder="Ex. : 300"/>
         </label>
-        <label className="block text-sm text-zinc-400">Début de la plage optimale (tr/min)
-          <input type="text" inputMode="decimal" value={optimalMinRpm} onChange={e => setOptimalMinRpm(e.target.value)} className={field} placeholder="Ex. : 5100"/>
-        </label>
-        <label className="block text-sm text-zinc-400">Fin de la plage optimale (tr/min)
-          <input type="text" inputMode="decimal" value={optimalMaxRpm} onChange={e => setOptimalMaxRpm(e.target.value)} className={field} placeholder="Ex. : 6600"/>
-        </label>
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+          <label className="block text-sm text-zinc-400">Début de la plage optimale (tr/min)
+            <input type="text" inputMode="decimal" value={optimalMinRpm} onChange={e => setOptimalMinRpm(e.target.value)} className={field} placeholder="Ex. : 5100"/>
+          </label>
+          <label className="block text-sm text-zinc-400">Fin de la plage optimale (tr/min)
+            <input type="text" inputMode="decimal" value={optimalMaxRpm} onChange={e => setOptimalMaxRpm(e.target.value)} className={field} placeholder="Ex. : 6600"/>
+          </label>
+        </div>
         <label className="block text-sm text-zinc-400">Rupteur (tr/min)
           <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 7000"/>
         </label>
@@ -143,6 +176,13 @@ export default function DemultiplicationCalculator({ car, suggestedVmax }: Props
               <td className="py-3 font-mono text-emerald-300">{fmt(row.vmax, 1)} km/h</td>
             </tr>)}</tbody>
           </table>
+        </div>
+        <div className="mt-4 border-t border-zinc-800 pt-4 space-y-2">
+          <button type="button" onClick={saveGearbox} disabled={saving || !car} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50">
+            <Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer cette boîte sur la fiche voiture'}
+          </button>
+          <p className="text-xs text-zinc-500">Remplace la transmission actuelle de cette voiture. Les anciens runs gardent leurs réglages ; les prochains runs enregistreront cette boîte.</p>
+          {saveNotice && <p className="text-sm text-emerald-300" role="status">{saveNotice}</p>}
         </div>
       </>}
     </section>
