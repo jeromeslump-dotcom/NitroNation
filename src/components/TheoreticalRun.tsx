@@ -10,8 +10,9 @@ const fmt=(v:number|null|undefined,d=3)=>v==null||!Number.isFinite(Number(v))?'�
 const key=(id:string)=>'nitronation-mile-calibration-'+id;
 
 function inferRollingDiameter(car:Car,run:Run|null):{diameter:number|null;samples:number[];method:'reference'|'shifts'|null} {
-  if(!run)return {diameter:null,samples:[],method:null};
-  const snapshot=run.car_snapshot as (Partial<Car>&{final_drive?:number;ratios?:number[];reference_speed_1st_kmh?:number|null;max_ecu_rpm?:number|null})|undefined;
+  // La vitesse de référence en 1re au rupteur (RB=5 et RF=5)
+  // suffit à retrouver le diamètre roulant : aucun run réel n'est nécessaire.
+  const snapshot=run?.car_snapshot as (Partial<Car>&{final_drive?:number;ratios?:number[];reference_speed_1st_kmh?:number|null;max_ecu_rpm?:number|null})|undefined;
   const limiterRpm=Number(snapshot?.max_ecu_rpm??car.max_ecu_rpm);
   const referenceSpeed=Number(snapshot?.reference_speed_1st_kmh??car.reference_speed_1st_kmh);
   // Vitesse en 1re au rupteur avec RB=5.000 et RF=5.000 : rapport total = 25.
@@ -22,7 +23,7 @@ function inferRollingDiameter(car:Car,run:Run|null):{diameter:number|null;sample
   // Secours pour les anciens profils sans vitesse 5/5 ou régime rupteur exploitable.
   const rf=Number(snapshot?.final_drive??car.final_drive);
   const ratios=(snapshot?.ratios??car.ratios??[]).map(Number);
-  const shifts=(run.shifts??[]) as Array<{gear?:number;speed_kmh?:number;rpm?:number}>;
+  const shifts=(run?.shifts??[]) as Array<{gear?:number;speed_kmh?:number;rpm?:number}>;
   const samples=shifts.map(shift=>{
     const gear=Number(shift.gear),speed=Number(shift.speed_kmh),rpm=Number(shift.rpm),ratio=ratios[gear-1];
     if(!Number.isInteger(gear)||gear<1||gear>ratios.length||!Number.isFinite(rf)||rf<=0||
