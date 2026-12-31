@@ -166,6 +166,10 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               </select>
             </label>
             <label className="block text-sm text-zinc-300">
+              Temps de coupure (ms)
+              <input type="number" min="0" step="1" value={form.shift_time_ms ?? ''} onChange={e => set('shift_time_ms', num(e.target.value))} placeholder="Ex. 259" className={input}/>
+            </label>
+            <label className="block text-sm text-zinc-300">
               Vitesse de référence en 1ʳᵉ au rupteur (km/h)
               <input type="number" min="0.1" step="0.1" value={form.reference_speed_1st_kmh ?? ''} onChange={e => set('reference_speed_1st_kmh', num(e.target.value))} placeholder="Ex. 35" className={input}/>
             </label>
