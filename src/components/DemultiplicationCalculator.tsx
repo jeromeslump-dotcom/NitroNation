@@ -185,7 +185,7 @@ export default function DemultiplicationCalculator({ car, onCarUpdated }: Props)
     </section>
     <div className="flex items-start gap-2 rounded-lg border border-sky-900/70 bg-sky-950/20 p-3 text-xs text-sky-200">
       <Info className="w-4 h-4 shrink-0 mt-0.5"/>
-      <p>Le calculateur utilise la plage optimale comme cible de régime après passage. Si les contraintes de Vmax, RF et RB empêchent de respecter exactement cette plage, il affiche le régime réellement obtenu. Cette proposition reste à valider dans le jeu.</p>
+      <p>Le calculateur cherche à respecter la plage optimale après chaque passage. Si les limites de RF et de RB empêchent de respecter exactement cette plage, la Vmax souhaitée reste prioritaire : les rapports sont alors répartis au mieux et le régime réellement obtenu est affiché. Cette proposition reste à valider dans le jeu.</p>
     </div>
   </div>;
 }
