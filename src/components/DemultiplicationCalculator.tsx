@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { Car } from '../lib/supabase';
 import { Calculator, Info, RotateCcw } from 'lucide-react';
 
 const panel = 'bg-zinc-900 border border-zinc-800 rounded-xl p-5';
@@ -15,13 +16,25 @@ const read = (value: string): number | null => {
 
 type GearRow = { gear: number; rb: number; rf: number; dt: number; rpmAfter: number | null; vmax: number };
 
-export default function DemultiplicationCalculator() {
+interface Props { car: Car | null; suggestedVmax: number | null }
+
+export default function DemultiplicationCalculator({ car, suggestedVmax }: Props) {
   const [gearCount, setGearCount] = useState(4);
   const [optimalMinRpm, setOptimalMinRpm] = useState('');
   const [optimalMaxRpm, setOptimalMaxRpm] = useState('');
   const [revLimiter, setRevLimiter] = useState('');
   const [speedAtFiveFive, setSpeedAtFiveFive] = useState('');
   const [targetVmax, setTargetVmax] = useState('');
+
+  // Recharge les données de la voiture à chaque changement de sélection.
+  useEffect(() => {
+    setGearCount(car?.gears_count ?? 4);
+    setSpeedAtFiveFive(car?.reference_speed_1st_kmh != null ? String(car.reference_speed_1st_kmh) : '');
+    setOptimalMinRpm(car?.optimal_min_rpm != null ? String(car.optimal_min_rpm) : '');
+    setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
+    setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
+    setTargetVmax(suggestedVmax != null ? String(suggestedVmax) : '');
+  }, [car?.id, car?.gears_count, car?.reference_speed_1st_kmh, car?.optimal_min_rpm, car?.optimal_max_rpm, car?.max_ecu_rpm, suggestedVmax]);
 
   const calculation = useMemo(() => {
     const optimalMin = read(optimalMinRpm);
@@ -63,12 +76,12 @@ export default function DemultiplicationCalculator() {
   }, [gearCount, optimalMinRpm, optimalMaxRpm, speedAtFiveFive, targetVmax]);
 
   function reset() {
-    setGearCount(4);
-    setOptimalMinRpm('');
-    setOptimalMaxRpm('');
-    setRevLimiter('');
-    setSpeedAtFiveFive('');
-    setTargetVmax('');
+    setGearCount(car?.gears_count ?? 4);
+    setOptimalMinRpm(car?.optimal_min_rpm != null ? String(car.optimal_min_rpm) : '');
+    setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
+    setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
+    setSpeedAtFiveFive(car?.reference_speed_1st_kmh != null ? String(car.reference_speed_1st_kmh) : '');
+    setTargetVmax(suggestedVmax != null ? String(suggestedVmax) : '');
   }
 
   const limiter = read(revLimiter);
@@ -78,7 +91,7 @@ export default function DemultiplicationCalculator() {
     <section className={panel + ' space-y-4'}>
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-orange-500 grid place-items-center"><Calculator className="w-5 h-5 text-zinc-950"/></div>
-        <div><h2 className="text-lg font-semibold">Calculateur de démultiplication</h2><p className="text-xs text-zinc-500">Proposition automatique d'une boîte étagée</p></div>
+        <div><h2 className="text-lg font-semibold">Calculateur de démultiplication</h2><p className="text-xs text-zinc-500">{car ? `Données chargées : ${car.name}` : 'Sélectionne une voiture pour charger ses données'}</p></div>
         <button type="button" onClick={reset} className="ml-auto flex items-center gap-2 text-xs text-zinc-400 hover:text-white"><RotateCcw className="w-4 h-4"/> Réinitialiser</button>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
