@@ -80,7 +80,6 @@ export default function TheoreticalRun({car,runs}:Props){
   },[car,selectedRun?.id,selectedRun?.launch_rpm,coefficient,effectiveWheelDiameter]);
   const sim=simulation.result;
   const actual=selectedRun?.final_time_s==null?null:Number(selectedRun.final_time_s);
-  const snapshotMissing=!!selectedRun&&(!snapshot?.mass_kg||!snapshot?.grip_rating);
   if(!car)return <section className={panel}><h2 className="font-semibold text-lg">Simulation du mile</h2><p className="mt-2 text-sm text-zinc-400">Sélectionne une voiture.</p></section>;
   return <div className="space-y-6">
     <section className={panel+" space-y-4"}>
@@ -105,15 +104,6 @@ export default function TheoreticalRun({car,runs}:Props){
         </div>
         {sim.shifts.length>0&&<div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Distance</th><th>Temps</th><th>Vitesse</th><th>Régime avant</th><th>Régime après</th><th>Coupure</th></tr></thead><tbody>{sim.shifts.map(s=><tr key={s.fromGear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-300">{s.fromGear} → {s.toGear}</td><td>{fmt(s.distanceM,1)} m</td><td>{fmt(s.timeS)} s</td><td>{fmt(s.speedKmh,1)} km/h</td><td>{fmt(s.rpmBefore,0)}</td><td>{fmt(s.rpmAfter,0)}</td><td>{fmt(s.cutMs,1)} ms</td></tr>)}</tbody></table></div>}
       </>}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3 text-sm">
-        <p>Diamètre roulant utilisé : <strong className="text-zinc-100">{fmt(effectiveWheelDiameter??car.wheel_diameter_in,2)} pouces</strong></p>
-        {rollingDiameter.diameter!==null?<p className="mt-1 text-xs text-emerald-300">{rollingDiameter.method==='reference'?'Calculé depuis la vitesse de référence en 1ʳᵉ au rupteur (RB=5.000, RF=5.000) et le régime rupteur.':'Estimation de secours à partir de '+rollingDiameter.samples.length+' passages réels : '+rollingDiameter.samples.map(v=>fmt(v,2)+'″').join(' · ')} Le diamètre de jante enregistré dans la fiche voiture n'est pas modifié.</p>:<p className="mt-1 text-xs text-zinc-500">{rollingDiameter.samples.length>0?'Pas assez de passages exploitables (2 minimum) et données 5/5/rupteur manquantes :':'Données 5/5 ou régime rupteur manquants, et aucune mesure exploitable.'} Utilisation du diamètre renseigné dans la fiche voiture.</p>}
-      </div>
-      <div className="grid sm:grid-cols-2 gap-3 text-sm text-zinc-400">
-        <p>Masse utilisée : <strong className="text-zinc-200">{car.mass_kg?fmt(car.mass_kg,0)+' kg':'manquante'}</strong></p>
-        <p>Adhérence du jeu : <strong className="text-zinc-200">{car.grip_rating?fmt(car.grip_rating,0):'manquante'}</strong></p>
-      </div>
-      {snapshotMissing&&<p className="text-xs text-amber-300">Attention : le run réel sélectionné a été enregistré avant l'ajout de la masse et de l'adhérence dans son instantané. Le coefficient compare donc la simulation actuelle à un run dont ces deux valeurs historiques ne sont pas garanties identiques.</p>}
     </section>
     <section className={panel+" space-y-4"}>
       <div><h3 className="font-semibold">Calibration — coefficient global ajusté sur le temps au mile</h3><p className="text-xs text-zinc-500 mt-1">Le coefficient global est recherché par itérations pour que le temps simulé au mile corresponde au temps total du run réel sélectionné. Il est appliqué à chaque accélération pendant toute la simulation. Cette calibration ajuste le temps total ; les vitesses et les passages restent des contrôles indépendants.</p></div>
