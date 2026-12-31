@@ -1,15 +1,20 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { supabase, type Car, type Run, type ShiftPoint } from '../lib/supabase';
-import { Plus, Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw } from 'lucide-react';
+import { Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw } from 'lucide-react';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
   const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false);
-  function addShift(){if(!car)return;setShifts(s=>[...s,{gear:s.length+1,time_s:0,speed_kmh:0,rpm:0}]);}
-  function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
+  const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
+  useEffect(()=>{
+    setLabel(car ? `${car.name} ${runs.filter(r=>r.car_id===car.id).length+1}` : '');
+    setShifts(car ? Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})) : []);
+    setNotice('');
+  },[car?.id,car?.name,car?.gears_count]);
+  function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
   async function saveRun() {
     setNotice('');
     if (!car) { setNotice('Sélectionne une voiture avant d’enregistrer un run.'); return; }
@@ -65,7 +70,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       const runPayload = {
         user_id: user.id,
         car_id: car.id,
-        label: label.trim() || `Run du ${new Date().toLocaleString('fr-FR')}`,
+        label: label.trim() || nextRunLabel,
         launch_rpm: launchValue,
         launch_feedback: launchFeedback,
         final_time_s: finalTimeValue,
@@ -100,7 +105,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
         setNotice('Run enregistré avec succès, instantané complet de la voiture conservé.');
       }
       await onRunsChanged();
-      setLabel(''); setLaunchRpm(''); setLaunchFeedback(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts([]);
+      setLabel(`${car.name} ${carRuns.length+2}`); setLaunchRpm(''); setLaunchFeedback(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts(Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Impossible d’enregistrer ce run.');
     } finally {
@@ -109,19 +114,18 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   }
   return <div className="space-y-6">
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel('');setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts([]);setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
+      <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel(nextRunLabel);setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts(Array.from({length:Math.max(0,(car?.gears_count??1)-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
       {!car&&<p className="text-sm text-amber-400">Choisis ou crée d’abord une voiture dans Réglages.</p>}
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-        <label className="text-sm text-zinc-400">Nom du run<input value={label} onChange={e=>setLabel(e.target.value)} placeholder="Ex. Réglage A" className={input}/></label>
+        <label className="text-sm text-zinc-400">Nom du run<input value={label} readOnly className={input+" text-zinc-200 opacity-90"}/></label>
         <label className="text-sm text-zinc-400">Régime de lancement (tr/min)<input type="number" step="10" value={launchRpm} onChange={e=>setLaunchRpm(e.target.value)} placeholder="Tours moteur au départ" className={input}/></label>
         <fieldset className="text-sm text-zinc-400"><legend>Comportement au départ</legend><div className="flex gap-2 mt-1">{([{value:'spin',label:'Patine'},{value:'good',label:'Bon'},{value:'wheelie',label:'Cabré'}] as const).map(option=><label key={option.value} className={`flex-1 text-center rounded-lg border px-3 py-2 cursor-pointer transition-colors ${launchFeedback===option.value?'border-orange-500 bg-orange-500/15 text-orange-300':'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`}><input type="radio" name="launch-feedback" value={option.value} checked={launchFeedback===option.value} onChange={()=>setLaunchFeedback(option.value)} className="sr-only"/>{option.label}</label>)}</div></fieldset>
         <label className="text-sm text-zinc-400">Temps final au mile (s)<input type="number" step="0.001" value={finalTime} onChange={e=>setFinalTime(e.target.value)} placeholder="Temps réellement affiché" className={input}/></label>
         <label className="text-sm text-zinc-400">Vitesse maximale — Vmax (km/h)<input type="number" step="0.1" value={vmax} onChange={e=>setVmax(e.target.value)} placeholder="Vmax affichée par le jeu" className={input}/></label>
         <label className="text-sm text-zinc-400">Régime réel à l’arrivée au mile (tr/min)<input type="number" step="10" value={arrivalRpm} onChange={e=>setArrivalRpm(e.target.value)} placeholder="Valeur au franchissement de la ligne" className={input}/></label>
       </div>
-      <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-200/80">Vmax et régime à l’arrivée sont deux mesures distinctes : aucune valeur ne sera déduite de l’autre.</div>
-      <div className="space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-medium">Mesures à chaque passage</h3><p className="text-xs text-zinc-500">Temps, vitesse et régime moteur réel relevés dans le jeu.</p></div><button onClick={addShift} disabled={!car||shifts.length>=Math.max(0,car.gears_count-1)} className="text-sm text-orange-400 disabled:opacity-40 flex gap-1 items-center"><Plus className="w-4 h-4"/> Passage</button></div>
-        {shifts.length===0&&<p className="text-sm text-zinc-500">Ajoute une ligne pour chaque changement de rapport.</p>}
+      <div className="space-y-3"><div><h3 className="font-medium">Mesures à chaque passage</h3><p className="text-xs text-zinc-500">Temps, vitesse et régime moteur réel relevés dans le jeu.</p></div>
+        {shifts.length===0&&<p className="text-sm text-zinc-500">Sélectionne une voiture pour afficher ses passages.</p> }
         {shifts.map((s,i)=><div key={i} className="grid grid-cols-[minmax(65px,0.7fr)_1fr_1fr_1fr_auto] gap-2 items-end"><span className="text-sm text-orange-400 pb-2">{s.gear} → {s.gear+1}</span><label className="text-xs text-zinc-500">Temps (s)<input type="number" step="0.01" value={s.time_s||''} onChange={e=>updateShift(i,'time_s',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Vitesse (km/h)<input type="number" step="0.1" value={s.speed_kmh||''} onChange={e=>updateShift(i,'speed_kmh',e.target.value)} className={input}/></label><label className="text-xs text-zinc-500">Régime réel<input type="number" step="10" value={s.rpm||''} onChange={e=>updateShift(i,'rpm',e.target.value)} className={input}/></label><button onClick={()=>setShifts(s=>s.filter((_,j)=>j!==i).map((p,j)=>({...p,gear:j+1})))} className="p-2 text-zinc-500 hover:text-red-400" aria-label="Supprimer"><Trash2 className="w-4 h-4"/></button></div>)}
       </div>
       <button onClick={saveRun} disabled={!car||saving} className="bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 px-6 text-sm">{saving?'Enregistrement…':'Enregistrer le run'}</button>
