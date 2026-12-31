@@ -4,6 +4,10 @@ import { Activity } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
 const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
+
+function Value({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500">{label}</p><p className="font-semibold mt-1">{value}</p></div>;
+}
 const fmt = (value: number | null | undefined, digits = 3) =>
   value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(digits).replace('.', ',');
 
