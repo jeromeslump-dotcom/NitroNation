@@ -48,14 +48,14 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           <Value label="Vmax" value={best.vmax_kmh == null ? 'Non renseignée' : `${fmt(best.vmax_kmh,1)} km/h`}/>
           <Value label="Temps de coupure" value={snapshot?.shift_time_ms == null ? 'Non renseigné' : `${fmt(snapshot.shift_time_ms,0)} ms`}/>
         </div>
-        {(ratios.length > 0 || snapshot?.final_drive != null) && <div><p className="text-xs text-zinc-500 mb-2">Rapports utilisés lors de ce run</p><div className="flex flex-wrap gap-2">{snapshot?.final_drive != null && <span className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">RF</span> <b className="font-mono">{fmt(snapshot.final_drive)}</b></span>}{ratios.slice(0, gearCount || ratios.length).map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
+        {(ratios.length > 0 || snapshot?.final_drive != null) && <div><p className="text-xs text-zinc-500 mb-2">Rapports utilisés lors de ce run</p><div className="flex flex-wrap gap-2">{snapshot?.final_drive != null && <span className="rounded-lg border border-zinc-700/80 bg-zinc-950/60 px-3 py-2 text-sm"><span className="text-zinc-500">RF</span> <b className="font-mono">{fmt(snapshot.final_drive)}</b></span>}{ratios.slice(0, gearCount || ratios.length).map((ratio: number | null, i: number) => <span key={i} className="rounded-lg bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{i+1}{i===0?'er':'e'}</span> <b className="font-mono">{fmt(ratio)}</b></span>)}</div></div>}
         {!snapshot && <p className="text-xs text-amber-400">Cet ancien run ne contient pas d’instantané complet de la voiture.</p>}
       </section>
 
       <section className={panel + " space-y-4"}>
         <h3 className="font-semibold">Comparaison des mesures de passage</h3>
         <div className="grid lg:grid-cols-2 gap-4">
-          {[{ title: 'Meilleur temps au mile', run: best, shifts: bestTimeShifts }, { title: 'Meilleure vitesse d’arrivée', run: bestSpeed, shifts: bestSpeedShifts }].map((item, index) => <div key={index} className="rounded-lg border border-zinc-800 p-3 min-w-0">
+          {[{ title: 'Meilleur temps au mile', run: best, shifts: bestTimeShifts }, { title: 'Meilleure vitesse d’arrivée', run: bestSpeed, shifts: bestSpeedShifts }].map((item, index) => <div key={index} className="rounded-xl border border-zinc-800 bg-gradient-to-b from-zinc-950 to-zinc-900/70 p-4 min-w-0">
             <h4 className="font-semibold text-orange-400">{item.title}</h4>
             <p className="text-xs text-zinc-500 mt-1 mb-3">{item.run?.label || 'Aucun run disponible'}{item.run ? ` · ${fmt(item.run.final_time_s)} s · ${item.run.vmax_kmh == null ? 'Vmax —' : `${fmt(item.run.vmax_kmh,1)} km/h`}` : ''}</p>
             {item.shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée.</p> : <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Démultiplication totale</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{item.shifts.map((shift, i) => <tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td className="font-mono">{(() => { const snap = item.run?.car_snapshot as Partial<Car> | undefined; const runData = item.run as (Run & {final_drive?:number;ratios?:number[]}) | null; const rf = Number(snap?.final_drive ?? runData?.final_drive); const ratios = (snap?.ratios ?? runData?.ratios ?? []) as number[]; const rb = Number(ratios[shift.gear-1]); return Number.isFinite(rf) && rf > 0 && Number.isFinite(rb) && rb > 0 ? fmt(rf * rb) : '—'; })()}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
@@ -73,6 +73,15 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
 }
 
 function Stat({icon,label,value,detail}:{icon:ReactNode;label:string;value:string;detail:string}) {
-  return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-2">{icon}{label}</div><p className="text-xl font-bold font-mono">{value}</p><p className="text-xs text-zinc-500 mt-1 truncate">{detail}</p></div>;
+  return <div className="rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-zinc-950 p-4">
+    <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-zinc-400">{icon}{label}</div>
+    <p className="font-mono text-2xl font-bold tracking-tight text-zinc-100">{value}</p>
+    <p className="mt-1 truncate text-xs text-zinc-500">{detail}</p>
+  </div>;
 }
-function Value({label,value}:{label:string;value:string}) { return <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500 mb-1">{label}</p><p className="font-medium break-words">{value}</p></div>; }
+function Value({label,value}:{label:string;value:string}) {
+  return <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</p>
+    <p className="break-words text-sm font-semibold text-zinc-100">{value}</p>
+  </div>;
+}
