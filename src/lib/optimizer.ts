@@ -1,224 +1,161 @@
-export type Engine = {
-  torqueLowRpm: number
-  torqueLow: number
-  maxTorque: number
-  torqueStart: number
-  torqueEnd: number
-  torqueHighRpm: number
-  torqueHigh: number
-  powerLow: number
-  maxPower: number
-  powerStart: number
-  powerEnd: number
-  powerHighRpm: number
-  powerHigh: number
-  shiftCutMs: number
-  limiter: number
-}
-export type Setup = { gears: number[]; finalDrive: number; limiter: number }
-export type Feedback = 'spin' | 'good' | 'drop' | 'unknown'
-export type LearningTest = {
-  setup: Setup
-  engine: Omit<Engine, 'limiter'>
-  shiftCutMs: number
-  arrival: { time: string; rpm: string; speed: string }
-  arrivalGear: number
-  passages: { time: string; rpm: string; speed: string }[]
-}
+import type { Car, Run } from './supabase';
 
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
-const round3 = (n: number) => Math.round(n * 1000) / 1000
-const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1)
+export type ShiftRecommendation = { gear:number; shiftRpm:number; afterShiftRpm:number; cutMs:number };
+export type GearAnalysisRow = { gear:number; rb:number; rf:number; dt:number; rpmAfter:number|null; vmax:number };
+export type RunComparison = { reference:Run; test:Run; timeDelta:number|null; vmaxDelta:number|null };
+export type TransmissionDiagnosis = { level:'good'|'weak'|'limit'|'uncertain'; title:string; detail:string; evidence:string[]; endAcceleration:number|null; comparableRuns:number };
+export type CarOptimization = {
+  finalDrive:number; referenceFinalDrive:number; targetFinalDrive:number;
+  rpmConstraintFinalDrive:number|null; arrivalRpm:number|null; predictedArrivalRpm:number|null;
+  predictedVmax:number; rpmConflict:boolean;
+  gears:number[]; rows:GearAnalysisRow[];
+  launchRpm:number|null; launchFeedback:'spin'|'good'|'wheelie'|null;
+  shifts:ShiftRecommendation[]; referenceTime:number; referenceRun:string;
+  measuredVmax:number; targetVmax:number; comparison:RunComparison|null; diagnosis:TransmissionDiagnosis; notes:string[];
+};
+const round3=(v:number)=>Math.round(v*1000)/1000;
+const valid=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+const num=(v:unknown)=>typeof v==='number'?v:Number(v);
+const snapshotOf=(r:Run)=>r.car_snapshot as Partial<Car>|undefined;
+const sameBox=(a:Run,b:Run)=>{
+  const x=snapshotOf(a),y=snapshotOf(b);
+  return !!x&&!!y&&Number(x.final_drive)===Number(y.final_drive)&&
+    JSON.stringify(x.ratios??[])===JSON.stringify(y.ratios??[])&&Number(x.gears_count)===Number(y.gears_count);
+};
 
-export function estimatedTorque(rpm: number, engine: Engine): number {
-  if (rpm <= engine.torqueLowRpm) return engine.torqueLow
-  if (rpm < engine.torqueStart) return lerp(engine.torqueLow, engine.maxTorque, (rpm - engine.torqueLowRpm) / (engine.torqueStart - engine.torqueLowRpm))
-  if (rpm <= engine.torqueEnd || engine.torqueHighRpm <= engine.torqueEnd) return engine.maxTorque
-  return lerp(engine.maxTorque, engine.torqueHigh, (rpm - engine.torqueEnd) / (engine.torqueHighRpm - engine.torqueEnd))
-}
+/**
+ * Propose un RF en croisant deux contraintes mesurées :
+ * 1) la Vmax cible ;
+ * 2) le régime réellement observé à l'arrivée, qui doit rester dans la plage optimale.
+ * Les rapports RB sont conservés : ce calcul isole volontairement l'effet du pont.
+ */
+export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimization {
+  const carRuns=runs.filter(r=>r.car_id===car.id&&valid(num(r.final_time_s))&&r.car_snapshot);
+  if(!carRuns.length)throw new Error('Il faut au moins un run réel enregistré avec son instantané de transmission.');
+  const ordered=[...carRuns].sort((a,b)=>String(a.created_at??'').localeCompare(String(b.created_at??'')));
+  // Le dernier run reste la référence, même s'il y a eu patinage ou cabrage : ces comportements sont des données à analyser, pas des motifs d'exclusion.
+  const latest=ordered[ordered.length-1];
+  const olderDifferentBox=ordered.slice(0,-1).filter(r=>!sameBox(latest,r));
+  const snapshot=snapshotOf(latest)!;
+  const count=num(snapshot.gears_count??car.gears_count);
+  const ratios=(snapshot.ratios??car.ratios??[]).slice(0,count).map(num);
+  const oldRf=num(snapshot.final_drive??car.final_drive);
+  const measuredVmax=num(latest.vmax_kmh);
+  const arrivalRpm=valid(num(latest.arrival_rpm))?num(latest.arrival_rpm):null;
+  const min=num(car.optimal_min_rpm),max=num(car.optimal_max_rpm);
+  if(!Number.isInteger(count)||count<2||count>9)throw new Error('Le nombre de rapports du run de référence est invalide.');
+  if(ratios.length!==count||ratios.some(v=>!valid(v)))throw new Error('Le run de référence ne contient pas tous les rapports actifs.');
+  if(ratios.some((v,i)=>i>0&&v>=ratios[i-1]))throw new Error('Les rapports du run de référence ne sont pas dans un ordre décroissant.');
+  if(!valid(oldRf))throw new Error('Le rapport final du run de référence est manquant.');
+  if(!valid(measuredVmax))throw new Error('La Vmax réelle du run de référence est manquante : impossible de calibrer le RF.');
+  if(!valid(targetVmax))throw new Error('Renseigne une Vmax souhaitée dans l’onglet Démultiplication.');
+  if(!valid(min)||!valid(max)||max<=min)throw new Error('Renseigne une plage de régime optimale valide dans la fiche voiture.');
 
-export function estimatedPower(rpm: number, engine: Engine): number {
-  if (rpm <= engine.torqueLowRpm) return engine.powerLow
-  if (rpm < engine.powerStart) return lerp(engine.powerLow, engine.maxPower, (rpm - engine.torqueLowRpm) / (engine.powerStart - engine.torqueLowRpm))
-  if (rpm <= engine.powerEnd || engine.powerHighRpm <= engine.powerEnd) return engine.maxPower
-  return lerp(engine.maxPower, engine.powerHigh, (rpm - engine.powerEnd) / (engine.powerHighRpm - engine.powerEnd))
-}
-
-function validate(setup: Setup, engine: Engine) {
-  if (setup.gears.length < 2 || setup.gears.some(r => !Number.isFinite(r) || r < 0.4 || r > 5)) throw new Error('Les rapports doivent être compris entre 0,400 et 5,000.')
-  for (let i = 1; i < setup.gears.length; i++) if (setup.gears[i] >= setup.gears[i - 1]) throw new Error(`Rapports incohérents : la ${i + 1}e doit être inférieure à la ${i}e.`)
-  if (!(engine.torqueLowRpm < engine.torqueStart && engine.torqueStart <= engine.torqueEnd && engine.torqueEnd <= engine.torqueHighRpm)) throw new Error('La courbe de couple est incohérente : vérifiez les régimes des points 1, 3 et 4.')
-  if (!(engine.torqueLowRpm < engine.powerStart && engine.powerStart <= engine.powerEnd && engine.powerEnd <= engine.powerHighRpm)) throw new Error('La courbe de puissance est incohérente : vérifiez les régimes des points 1, 3 et 4.')
-  if (engine.shiftCutMs < 0 || !Number.isFinite(engine.shiftCutMs)) throw new Error('La durée de coupure doit être un nombre positif.')
-}
-
-function engineSweetSpot(engine: Engine, limiter: number) {
-  let bestRpm = engine.torqueStart
-  let bestScore = -Infinity
-  const maxTorque = Math.max(engine.maxTorque, 1)
-  const maxPower = Math.max(engine.maxPower, 1)
-  const ceiling = Math.min(limiter - 100, engine.torqueHighRpm)
-  for (let rpm = Math.max(1000, engine.torqueLowRpm); rpm <= ceiling; rpm += 10) {
-    // Normalize Nm and kW before combining them: torque remains primary,
-    // power is a secondary check rather than being added in raw units.
-    const score = 0.65 * estimatedTorque(rpm, engine) / maxTorque + 0.35 * estimatedPower(rpm, engine) / maxPower
-    if (score > bestScore) { bestScore = score; bestRpm = rpm }
+  // Candidat demandé par la Vmax, calculé à rapports RB constants.
+  const targetRf=oldRf*measuredVmax/targetVmax;
+  // La plage de régime définit une plage de RF admissibles à la vitesse d'arrivée observée.
+  // RF plus faible = régime plus faible ; RF plus élevé = régime plus élevé.
+  let rpmMinRf:number|null=null, rpmMaxRf:number|null=null, proposedRf=targetRf;
+  let rpmConflict=false;
+  if(arrivalRpm){
+    rpmMinRf=oldRf*min/arrivalRpm;
+    rpmMaxRf=oldRf*max/arrivalRpm;
+    proposedRf=Math.min(rpmMaxRf,Math.max(rpmMinRf,targetRf));
+    rpmConflict=targetRf<rpmMinRf||targetRf>rpmMaxRf;
   }
-  return Math.round(bestRpm / 10) * 10
-}
+  const rf=proposedRf;
+  if(rf<1||rf>5)throw new Error(`La combinaison Vmax/régime demanderait un RF de ${rf.toFixed(3).replace('.',',')}, hors limites du jeu (1 à 5). Ajuste la Vmax cible ou vérifie la plage de régime.`);
+  if(ratios.some(v=>v<0.4||v>5))throw new Error('Un rapport RB enregistré sort des limites du jeu (0,4 à 5).');
 
-export function estimatePostShiftRpm(rpm: number, from: number, to: number) {
-  return Math.round(rpm * to / from)
-}
+  // On garde exactement les RB du run : seul le RF est modifié pour isoler son effet.
+  const gears=ratios.map(round3);
+  const referenceLastDt=oldRf*ratios[count-1];
+  const referenceSpeed=measuredVmax*referenceLastDt/25;
+  const predictedVmax=measuredVmax*oldRf/rf;
+  const predictedArrivalRpm=arrivalRpm?arrivalRpm*rf/oldRf:null;
+  const rows:GearAnalysisRow[]=gears.map((rb,i)=>{
+    const dt=rb*rf,previousDt=i===0?null:gears[i-1]*rf;
+    return {gear:i+1,rb,rf,dt,rpmAfter:i===0||previousDt===null?null:round3(max*dt/previousDt),vmax:referenceSpeed*25/dt};
+  });
+  const shiftCut=Math.max(0,num(snapshot.shift_time_ms??car.shift_time_ms)||0);
+  const shifts=rows.slice(0,-1).map((row,i)=>({
+    gear:i+1,shiftRpm:max,afterShiftRpm:rows[i+1].rpmAfter??min,cutMs:shiftCut
+  }));
 
-export function findShiftRpm(gear: number, gears: number[], engine: Engine): number | null {
-  const current = gears[gear - 1]
-  const next = gears[gear]
-  if (!Number.isFinite(current) || !Number.isFinite(next) || current <= 0 || next <= 0 || next >= current) return null
-  let bestRpm: number | null = null
-  let bestScore = -Infinity
-  const maxShift = Math.min(engine.limiter - 100, engine.torqueHighRpm)
-  for (let rpm = Math.max(engine.torqueLowRpm, 2500); rpm <= maxShift; rpm += 10) {
-    const after = estimatePostShiftRpm(rpm, current, next)
-    if (after < engine.torqueLowRpm || after >= rpm) continue
-    const beforeForce = estimatedTorque(rpm, engine) * current
-    const afterForce = estimatedTorque(after, engine) * next
-    // A small preference for shifting before the current gear falls off,
-    // while accounting for the real, vehicle-specific interruption.
-    const balance = Math.min(beforeForce, afterForce) + 0.08 * Math.max(beforeForce, afterForce)
-    const cutPenalty = engine.shiftCutMs * 0.00002 * beforeForce
-    const score = balance - cutPenalty
-    if (score > bestScore) { bestScore = score; bestRpm = rpm }
-  }
-  return bestRpm === null ? maxShift : bestRpm
-}
-
-function sameEngine(a: Omit<Engine, 'limiter'>, b: Engine) {
-  const keys: (keyof Omit<Engine, 'limiter'>)[] = ['torqueLowRpm', 'torqueLow', 'maxTorque', 'torqueStart', 'torqueEnd', 'torqueHighRpm', 'torqueHigh', 'powerLow', 'maxPower', 'powerStart', 'powerEnd', 'powerHighRpm', 'powerHigh', 'shiftCutMs']
-  return keys.every(key => Math.abs(a[key] - b[key]) / Math.max(Math.abs(b[key]), 1) < 0.08)
-}
-
-export function optimizeSetup(
-  setup: Setup,
-  engine: Engine,
-  feedback: Feedback,
-  arrivalGear: number,
-  arrivalRpm: number,
-  arrivalTime = 0,
-  tests: LearningTest[] = [],
-) {
-  const limiter = clamp(setup.limiter, 6800, 8160)
-  const model = { ...engine, limiter }
-  validate(setup, model)
-
-  // Use the fastest measured configuration as an empirical anchor when it
-  // belongs to the same engine and has the same number of gears.
-  const comparable = tests.filter(t =>
-    Number(t.arrival.time.replace(',', '.')) > 0
-    && t.setup.gears.length === setup.gears.length
-    && sameEngine(t.engine, engine),
-  ).sort((a, b) => Number(a.arrival.time.replace(',', '.')) - Number(b.arrival.time.replace(',', '.')))
-  const bestMeasured = comparable[0]
-  const base = bestMeasured ? {
-    gears: [...bestMeasured.setup.gears],
-    finalDrive: bestMeasured.setup.finalDrive,
-    limiter: bestMeasured.setup.limiter,
-  } : { gears: [...setup.gears], finalDrive: setup.finalDrive, limiter }
-
-  const sweetRpm = engineSweetSpot(model, limiter)
-  // Re-space gears around the engine's useful range. Keep first gear as the
-  // player's launch reference; adapt the remaining gears progressively.
-  const suggestedGears = [...base.gears]
-  const shiftCeiling = Math.min(limiter - 100, engine.torqueHighRpm)
-  const theoreticalDrop = clamp(sweetRpm / shiftCeiling, 0.62, 0.90)
-  // Measured post-shift RPMs are valuable feedback: they show how much
-  // engine speed the real game actually drops between gears.
-  const measuredDrops = comparable.flatMap(test => {
-    const events = [...test.passages, test.arrival].map(row => ({
-      time: Number(row.time.replace(',', '.')),
-      speed: Number(row.speed.replace(',', '.')),
-      rpm: Number(row.rpm.replace(',', '.')),
-    }))
-    const drops: number[] = []
-    for (let i = 1; i < events.length; i++) {
-      const previous = events[i - 1]
-      const current = events[i]
-      if (previous.time > 0 && current.time > previous.time && previous.speed > 0 && current.speed > 0 && previous.rpm > 0 && current.rpm > 0) {
-        // RPM / road-speed is proportional to the engaged gear ratio.
-        // Comparing consecutive measured passages cancels wheel diameter
-        // and gives the real ratio spacing without needing vehicle mass.
-        drops.push((current.rpm / current.speed) / (previous.rpm / previous.speed))
-      }
+  // Analyse les essais comparables : même étagement, RF différent et départ exploitable.
+  // Les départs avec patinage/cabrage sont écartés pour ne pas attribuer leur perte au RF.
+  const comparable=ordered.filter(r=>{
+    const s=snapshotOf(r);
+    const rr=(s?.ratios??[]).slice(0,num(s?.gears_count)).map(num);
+    const sameRatios=rr.length===count&&rr.every((v,i)=>Math.abs(v-ratios[i])<0.002);
+    return sameRatios&&valid(num(s?.final_drive))&&valid(num(r.vmax_kmh))&&valid(num(r.final_time_s))&&
+      true;
+  }).map(r=>({
+    run:r,rf:num(snapshotOf(r)?.final_drive),vmax:num(r.vmax_kmh),time:num(r.final_time_s),
+    endAcceleration:(()=>{
+      const points=[...(r.shifts??[])].filter(p=>valid(num(p.time_s))&&valid(num(p.speed_kmh))).sort((x,y)=>num(x.time_s)-num(y.time_s));
+      const last=points[points.length-1],dt=last?num(r.final_time_s)-num(last.time_s):0;
+      return last&&dt>0&&valid(num(r.vmax_kmh))?(num(r.vmax_kmh)-num(last.speed_kmh))/3.6/dt:null;
+    })()
+  })).sort((a,b)=>a.rf-b.rf);
+  const endAcceleration=(()=>{
+    const points=[...(latest.shifts??[])].filter(p=>valid(num(p.time_s))&&valid(num(p.speed_kmh))).sort((x,y)=>num(x.time_s)-num(y.time_s));
+    const last=points[points.length-1],dt=last?num(latest.final_time_s)-num(last.time_s):0;
+    return last&&dt>0&&valid(measuredVmax)?(measuredVmax-num(last.speed_kmh))/3.6/dt:null;
+  })();
+  let diagnosis:TransmissionDiagnosis={level:'uncertain',title:'Capacité moteur à confirmer',detail:'Les essais comparables ne suffisent pas encore à isoler l’effet du RF.',evidence:[],endAcceleration,comparableRuns:comparable.length};
+  if(comparable.length>=2){
+    const first=comparable[0],last=comparable[comparable.length-1];
+    const spread=last.rf-first.rf;
+    const vmaxDelta=last.vmax-first.vmax;
+    const timeDelta=last.time-first.time;
+    const evidence=[
+      `RF ${first.rf.toFixed(3)} → ${last.rf.toFixed(3)} : Vmax ${vmaxDelta>=0?'+':''}${vmaxDelta.toFixed(2)} km/h.`,
+      `Écart de temps au mile : ${timeDelta>=0?'+':''}${timeDelta.toFixed(3)} s.`,
+      `Départs : RF ${first.rf.toFixed(3)} (${first.run.launch_feedback??'non renseigné'}, ${valid(num(first.run.launch_rpm))?Math.round(num(first.run.launch_rpm))+' tr/min':'régime non renseigné'}) ; RF ${last.rf.toFixed(3)} (${last.run.launch_feedback??'non renseigné'}, ${valid(num(last.run.launch_rpm))?Math.round(num(last.run.launch_rpm))+' tr/min':'régime non renseigné'}).`,
+      endAcceleration===null?'Accélération moyenne sur le dernier segment indisponible.':`Accélération moyenne après le dernier passage : ${endAcceleration.toFixed(2)} m/s².`
+    ];
+    if(spread>=0.08&&vmaxDelta<=0.5){
+      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:"Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. Vérifier les régimes et comportements de lancement avant d'attribuer ce plateau à la puissance moteur ; les runs avec patinage restent inclus.",evidence,endAcceleration,comparableRuns:comparable.length};
+    }else if(spread>=0.08&&vmaxDelta>1){
+      diagnosis={level:'weak',title:'Le rapport plus long semble difficile à tirer',detail:'Le RF plus court obtient une Vmax supérieure au RF plus long. Cela suggère que le moteur exploite moins bien l’allongement sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }else if(spread>=0.08&&vmaxDelta< -1){
+      diagnosis={level:'good',title:'L’allongement améliore encore la Vmax',detail:'Le RF plus long obtient une Vmax supérieure : la transmission précédente était probablement trop courte et l’allongement reste bénéfique.',evidence,endAcceleration,comparableRuns:comparable.length};
+    }else{
+      diagnosis={level:'uncertain',title:'Effet du RF encore peu net',detail:'Les écarts de Vmax sont trop faibles pour conclure. Les différences de lancement et de conditions peuvent encore influencer les résultats.',evidence,endAcceleration,comparableRuns:comparable.length};
     }
-    return drops.filter(drop => drop >= 0.4 && drop <= 1)
-  }).sort((a, b) => a - b)
-  const middle = Math.floor(measuredDrops.length / 2)
-  const empiricalDrop = measuredDrops.length
-    ? (measuredDrops.length % 2 ? measuredDrops[middle] : (measuredDrops[middle - 1] + measuredDrops[middle]) / 2)
-    : null
-  const targetDrop = empiricalDrop === null
-    ? theoreticalDrop
-    : clamp(theoreticalDrop * 0.65 + clamp(empiricalDrop, 0.62, 0.90) * 0.35, 0.62, 0.90)
-  for (let i = 1; i < suggestedGears.length; i++) {
-    const currentDrop = base.gears[i] / base.gears[i - 1]
-    // Blend the theoretical target with the proven spacing instead of
-    // radically rebuilding the whole gearbox from one race.
-    const adjustedDrop = clamp(currentDrop * 0.65 + targetDrop * 0.35, 0.55, 0.95)
-    suggestedGears[i] = round3(suggestedGears[i - 1] * adjustedDrop)
+  }else if(comparable.length===1){
+    diagnosis={...diagnosis,detail:'Un seul essai exploitable avec le même étagement. Un deuxième essai avec un RF différent permettra de mesurer la tendance ; le comportement au départ sera pris en compte sans exclure le run.',evidence:[`Accélération moyenne après le dernier passage : ${endAcceleration===null?'indisponible':endAcceleration.toFixed(2)+' m/s²'}.`]};
   }
+  const prior=olderDifferentBox.length?[...olderDifferentBox].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
+  const comparison=prior?{
+    reference:prior,test:latest,
+    timeDelta:valid(num(latest.final_time_s))&&valid(num(prior.final_time_s))?num(latest.final_time_s)-num(prior.final_time_s):null,
+    vmaxDelta:valid(num(latest.vmax_kmh))&&valid(num(prior.vmax_kmh))?num(latest.vmax_kmh)-num(prior.vmax_kmh):null
+  }:null;
 
-  // First-gear feedback only changes the launch ratio, not the whole box.
-  if (feedback === 'spin') suggestedGears[0] = round3(clamp(suggestedGears[0] * 0.97, 0.4, 5))
-  if (feedback === 'drop') suggestedGears[0] = round3(clamp(suggestedGears[0] * 1.03, 0.4, 5))
-  // Keep the ratios strictly descending and inside the game's input range.
-  for (let i = 1; i < suggestedGears.length; i++) {
-    suggestedGears[i] = round3(Math.min(suggestedGears[i], suggestedGears[i - 1] - 0.001))
-    if (suggestedGears[i] < 0.4) throw new Error('L’étagement calculé sort de la plage autorisée. Vérifiez le nombre de rapports et la courbe moteur.')
-  }
-
-  let finalDrive = base.finalDrive
-  let arrivalTargetRpm = sweetRpm
-  const baseMatchesCurrent = base.gears.length === setup.gears.length
-    && base.gears.every((ratio, i) => Math.abs(ratio - setup.gears[i]) < 0.0005)
-    && Math.abs(base.finalDrive - setup.finalDrive) < 0.0005
-    && base.limiter === setup.limiter
-  if (baseMatchesCurrent && arrivalRpm > 0 && arrivalGear >= 1 && arrivalGear <= base.gears.length) {
-    // A first measurement is only a calibration point. Limit the first
-    // correction to 4% so one run cannot produce a drastic final-drive jump.
-    const correction = clamp(arrivalTargetRpm / arrivalRpm, 0.96, 1.04)
-    finalDrive = round3(clamp(base.finalDrive * correction, 1, 5))
-  }
-
-  const optimizedSetup: Setup = { gears: suggestedGears, finalDrive, limiter }
-  const shifts = suggestedGears.slice(0, -1).map((_, i) => {
-    const shiftRpm = findShiftRpm(i + 1, suggestedGears, model)
-    if (shiftRpm === null) throw new Error(`Aucun passage cohérent trouvé entre les rapports ${i + 1} et ${i + 2}.`)
-    const afterShiftRpm = estimatePostShiftRpm(shiftRpm, suggestedGears[i], suggestedGears[i + 1])
-    return {
-      gear: i + 1,
-      shiftRpm,
-      afterShiftRpm,
-      wheelTorqueBefore: Math.round(estimatedTorque(shiftRpm, model) * suggestedGears[i] * finalDrive),
-      wheelTorqueAfter: Math.round(estimatedTorque(afterShiftRpm, model) * suggestedGears[i + 1] * finalDrive),
-      cutMs: engine.shiftCutMs,
-    }
-  })
-
+  const notes=[
+    `Run de référence : ${latest.label||'dernier run'} — ${num(latest.final_time_s).toFixed(3).replace('.',',')} s, ${measuredVmax.toFixed(1).replace('.',',')} km/h et ${arrivalRpm?Math.round(arrivalRpm).toLocaleString('fr-FR')+' tr/min':'régime d’arrivée non renseigné'}.`,
+    `Comportement au départ du run de référence : ${latest.launch_feedback??'non renseigné'}${valid(num(latest.launch_rpm))?` à ${Math.round(num(latest.launch_rpm)).toLocaleString('fr-FR')} tr/min`:''}. Le départ n'est pas un critère d'exclusion.`,
+    `Candidat Vmax : RF ${targetRf.toFixed(3).replace('.',',')} pour viser ${targetVmax.toFixed(1).replace('.',',')} km/h.`,
+    arrivalRpm
+      ? `Contrainte régime : RF admissible de ${(rpmMinRf as number).toFixed(3).replace('.',',')} à ${(rpmMaxRf as number).toFixed(3).replace('.',',')} pour rester entre ${Math.round(min)} et ${Math.round(max)} tr/min à l’arrivée.`
+      : 'Aucun régime d’arrivée enregistré : seule la contrainte de Vmax peut être utilisée pour ce calcul.',
+    rpmConflict
+      ? `Conflit détecté : le RF demandé par la Vmax sortirait de la plage de régime. Le RF proposé (${rf.toFixed(3).replace('.',',')}) est ramené à la limite compatible avec le régime ; la Vmax cible ne pourra donc pas être garantie.`
+      : 'Les deux objectifs sont compatibles : le RF proposé respecte la cible Vmax estimée et la plage de régime à l’arrivée.',
+    `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
+    'Les rapports RB sont conservés à l’identique : seul le RF change pour isoler son effet pendant le prochain essai.',
+    `Diagnostic essais : ${diagnosis.title}. ${diagnosis.detail}`,
+    'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible et la distance du mile peuvent empêcher de l’atteindre.'
+  ];
   return {
-    ...optimizedSetup,
-    shifts,
-    targetRpm: sweetRpm,
-    arrivalTargetRpm,
-    shiftCutMs: engine.shiftCutMs,
-    feedback,
-    arrivalGear,
-    arrivalRpm,
-    arrivalTime,
-    empiricalTests: comparable.length,
-    measuredPassages: measuredDrops.length,
-    empiricalDrop,
-    bestMeasuredTime: bestMeasured ? Number(bestMeasured.arrival.time.replace(',', '.')) : null,
-    basedOnBestTest: Boolean(bestMeasured),
-    estimatedOnly: true,
-  }
+    finalDrive:rf,referenceFinalDrive:oldRf,targetFinalDrive:targetRf,
+    rpmConstraintFinalDrive:arrivalRpm?round3(Math.max(rpmMinRf as number,Math.min(rpmMaxRf as number,targetRf))):null,
+    arrivalRpm,predictedArrivalRpm,predictedVmax,rpmConflict,
+    gears,rows,launchRpm:latest.launch_rpm==null?null:num(latest.launch_rpm),
+    launchFeedback:latest.launch_feedback??null,shifts,
+    referenceTime:num(latest.final_time_s),referenceRun:latest.label||'Dernier run',
+    measuredVmax,targetVmax,comparison,diagnosis,notes
+  };
 }

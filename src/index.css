@@ -1,99 +1,222 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap');
-:root{font-family:'DM Sans',sans-serif;color:#eef1f7;background:#0d1119;font-synthesis:none;text-rendering:optimizeLegibility;font-smooth:always;font-weight:400}
-*{box-sizing:border-box}body{margin:0;min-width:320px;background:radial-gradient(ellipse at 75% -10%,#243144 0,transparent 42%),#0d1119}button,input,select{font:inherit}.shell{max-width:1120px;margin:auto;padding:0 28px}.topbar{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #29313e}.brand{display:flex;align-items:center;gap:12px}.brand-mark{display:grid;place-items:center;width:39px;height:39px;background:#d7ff45;color:#111820;font:900 27px 'Barlow Condensed';transform:skew(-7deg)}.brand strong,.brand small{display:block;letter-spacing:1.6px}.brand strong{font:800 17px 'Barlow Condensed';letter-spacing:2px}.brand small{font-size:9px;color:#8f9aaa;margin-top:3px}.badge{font-size:10px;font-weight:700;letter-spacing:1.2px;color:#d7ff45;border:1px solid #596b2d;padding:7px 10px;border-radius:4px}.hero{padding:54px 0 34px}.eyebrow{font-size:10px;letter-spacing:2.5px;font-weight:700;color:#d7ff45}.hero h1{font:800 clamp(38px,6vw,62px)/1 'Barlow Condensed';letter-spacing:-.5px;margin:12px 0}.hero h1 em{font-style:normal;color:#d7ff45}.hero p{color:#9ba6b5;max-width:560px;line-height:1.7;margin:0;font-size:14px}.layout{display:grid;grid-template-columns:1fr 1fr;gap:17px}.panel{background:#171e29;border:1px solid #2a3442;border-radius:9px;padding:23px;min-width:0}.section-title{display:flex;gap:13px;align-items:center;margin-bottom:23px}.step{font:800 21px 'Barlow Condensed';color:#d7ff45;border-right:1px solid #3b4654;padding-right:13px}.section-title h2{font:700 21px 'Barlow Condensed';margin:0;letter-spacing:.3px}.section-title p{margin:3px 0 0;color:#8490a0;font-size:11px}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.torque-point-rows{display:grid;gap:12px}.torque-point-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.torque-point-row label{display:flex;flex-direction:column;gap:7px;color:#c6ced8;font-size:11px;font-weight:600}.torque-point-row label span{display:inline;color:#7e8b9b;font-weight:400}.torque-point-row input{width:100%;background:#0f151e;border:1px solid #344050;border-radius:5px;color:#f4f6fa;padding:10px 11px;outline:none;font-size:14px}.torque-point-row input:focus{border-color:#ff9b35}.torque-point-row label.unit-nm span{color:#ff9b35!important}.torque-point-row label.unit-nm input{color:#ffb45f;border-color:#805126}.torque-point-row label.unit-nm input:focus{border-color:#ff9b35}.field-grid label{display:flex;flex-direction:column;gap:7px;color:#c6ced8;font-size:11px;font-weight:600}.field-grid label span{display:inline;color:#7e8b9b;font-weight:400}.field-grid input,.field-grid select,.gear-row input{width:100%;background:#0f151e;border:1px solid #344050;border-radius:5px;color:#f4f6fa;padding:10px 11px;outline:none;font-size:14px}.field-grid input:focus,.field-grid select:focus,.gear-row input:focus{border-color:#d7ff45}.wide{grid-column:1/-1}.hint{font-size:10px;line-height:1.6;color:#788596;margin:15px 0 0}.compact{margin-bottom:17px}.gear-list{display:grid;gap:7px}.gear-row{display:grid;grid-template-columns:27px 1fr 105px 58px;align-items:center;gap:10px}.gear-number{display:grid;place-items:center;width:25px;height:25px;border-radius:4px;background:#293342;color:#d7ff45;font:700 14px 'Barlow Condensed'}.gear-label{font-size:11px;color:#c4ccd7}.gear-row input{padding:7px 9px;font-size:12px}.gear-row small{text-align:right;font-size:8px;letter-spacing:1px;color:#7f8c9c}.feedback{border-top:1px solid #2c3542;padding-top:15px;margin-top:16px}.feedback h3{font-size:12px;margin:0 0 4px}.feedback p{font-size:10px;color:#8995a5;margin:0 0 12px}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.choices button{border:1px solid #364252;border-radius:5px;background:#111822;color:#aab4c1;padding:10px 5px;font-size:10px;cursor:pointer}.choices button b{display:block;font-size:15px;margin-bottom:4px}.choices button.selected{border-color:#d7ff45;color:#d7ff45;background:#252e1c}.action-panel{grid-column:1/-1;background:#202b38;border:1px solid #394858;border-radius:9px;padding:20px 23px;display:flex;align-items:center;justify-content:space-between;gap:20px}.action-panel strong{font:700 20px 'Barlow Condensed'}.action-panel p{font-size:10px;color:#98a4b3;margin:4px 0 0}.primary,.secondary{border:0;border-radius:5px;padding:12px 17px;font-size:11px;font-weight:700;cursor:pointer}.primary{background:#d7ff45;color:#111820}.primary span{font-size:17px;margin-left:12px}.secondary{background:#303b49;color:#e5eaf0}.results{grid-column:1/-1}.result-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:20px}.result-cards div{background:#101720;border:1px solid #2c3948;padding:13px;border-radius:5px}.result-cards small{display:block;color:#8794a4;font-size:8px;letter-spacing:1px;margin-bottom:8px}.result-cards strong{font:700 22px 'Barlow Condensed';color:#d7ff45}.result-cards i{font:400 10px 'DM Sans';color:#9ba7b6}.compare{border:1px solid #303b49;border-radius:5px;overflow:hidden}.compare-head,.compare-row{display:grid;grid-template-columns:.7fr 1fr 1fr 1.4fr;gap:10px;align-items:center;padding:10px 13px}.compare-head{background:#222d3a;color:#9aa7b6;font-size:9px}.compare-row{border-top:1px solid #27313e;font-size:12px}.compare-row b{color:#d7ff45}.compare-row strong{color:#d7ff45}.compare-row span:last-child{font-size:10px;color:#a5b0bd}.result-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}footer{display:flex;justify-content:space-between;padding:27px 0 35px;color:#687586;font-size:9px;letter-spacing:.5px}footer span:first-child{letter-spacing:1.5px;color:#9ba6b4}
-@media(max-width:760px){.shell{padding:0 16px}.layout{grid-template-columns:1fr}.action-panel,.results{grid-column:auto}.hero{padding:38px 0 28px}.panel{padding:18px}.action-panel{align-items:flex-start;flex-direction:column}.action-panel .primary{width:100%}.result-cards{grid-template-columns:1fr}.gear-row{grid-template-columns:27px 1fr 90px 48px}.compare-head,.compare-row{grid-template-columns:.5fr .8fr .8fr 1.2fr;padding:9px 7px;gap:5px;font-size:10px}footer{gap:10px;flex-direction:column}}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-/* Engine parameter colors inspired by Nitro Nation's in-game display. */
-.field-grid label.unit-nm span{color:#ff9b35!important}
-.field-grid label.unit-nm input{color:#ffb45f;border-color:#805126}
-.field-grid label.unit-nm input:focus{border-color:#ff9b35}
-.field-grid label.unit-kw span{color:#72df75!important}
-.field-grid label.unit-kw input{color:#8bea8e;border-color:#356b3b}
-.field-grid label.unit-kw input:focus{border-color:#72df75}
+/* NitroNation — shared racing-dashboard visual system */
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html { background: #09090b; }
+body {
+  min-width: 320px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(249,115,22,.075), transparent 34rem),
+    radial-gradient(ellipse at 88% 18%, rgba(14,165,233,.045), transparent 30rem),
+    #09090b;
+  color: #f4f4f5;
+}
+
+button, input, select { transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid rgba(251,146,60,.85);
+  outline-offset: 2px;
+}
+
+/* Main workspace and navigation */
+.nitro-header {
+  background: rgba(9,9,11,.88);
+  border-color: rgba(63,63,70,.8);
+  box-shadow: 0 12px 32px rgba(0,0,0,.22);
+}
+.nitro-brand-mark {
+  box-shadow: 0 0 24px rgba(249,115,22,.2), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.nitro-tabs {
+  scrollbar-width: thin;
+  scrollbar-color: #52525b transparent;
+}
+.nitro-tabs button { white-space: nowrap; }
+.nitro-tabs button:not([class*="bg-orange-"]):hover {
+  background: rgba(255,255,255,.055);
+  color: #fff;
+}
+.nitro-sidebar {
+  background: linear-gradient(155deg, rgba(39,39,42,.96), rgba(24,24,27,.96));
+  border-color: rgba(82,82,91,.65);
+  box-shadow: 0 18px 45px rgba(0,0,0,.18);
+}
+.nitro-main { animation: nitro-enter .28s ease both; }
+@keyframes nitro-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Consistent cards across Cars, Runs, Performance, Engineer and Gearbox */
+main section.rounded-xl {
+  border-color: rgba(82,82,91,.62);
+  background: linear-gradient(145deg, rgba(39,39,42,.97), rgba(24,24,27,.98) 72%);
+  box-shadow: 0 14px 36px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+}
+main section.rounded-xl > h2,
+main section.rounded-xl > h3 {
+  letter-spacing: -.025em;
+}
+main section.rounded-xl h2 {
+  text-wrap: balance;
+}
+main section.rounded-xl h3 {
+  color: #f4f4f5;
+}
+
+/* Forms: stronger hierarchy, readable labels and consistent controls */
+main label {
+  line-height: 1.55;
+}
+main input:not([type="checkbox"]),
+main select,
+main textarea {
+  margin-top: .38rem;
+  min-height: 42px;
+  border-color: #3f3f46;
+  background-color: #18181b;
+  color: #fafafa;
+}
+main input::placeholder, main textarea::placeholder { color: #71717a; }
+main input:hover, main select:hover, main textarea:hover { border-color: #71717a; }
+main input:focus, main select:focus, main textarea:focus {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249,115,22,.12);
+}
+
+/* Tables and data-heavy panels */
+main table { border-collapse: separate; border-spacing: 0; }
+main thead th {
+  color: #a1a1aa;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  padding-top: .85rem;
+  padding-bottom: .85rem;
+}
+main tbody tr { transition: background-color .15s ease; }
+main tbody tr:hover { background: rgba(255,255,255,.035); }
+main tbody td { vertical-align: middle; }
+
+/* Buttons feel consistent without overriding semantic status colors */
+main button:not(:disabled) { cursor: pointer; }
+main button:disabled { cursor: not-allowed; }
+main button[class*="rounded-lg"][class*="border"]:not(:disabled):hover {
+  border-color: rgba(251,146,60,.65);
+}
+main button[class*="bg-orange-500"]:not(:disabled):hover,
+main button[class*="bg-emerald-500"]:not(:disabled):hover {
+  filter: brightness(1.08);
+  box-shadow: 0 7px 20px rgba(249,115,22,.13);
+}
+
+/* Responsive spacing and touch-friendly navigation */
+@media (max-width: 1023px) {
+  .nitro-header-inner { align-items: flex-start; flex-direction: column; }
+  .nitro-tabs { width: 100%; max-width: 100%; overflow-x: auto; }
+}
+@media (max-width: 640px) {
+  .nitro-main { padding-top: 1rem; padding-bottom: 1.5rem; }
+  main section.rounded-xl { padding: 1rem; border-radius: 1rem; }
+  .nitro-tabs button { padding-left: .7rem; padding-right: .7rem; }
+}
 
 
-/* Clear separation of engine data: torque (orange), power (green), shift cut (neutral). */
-.engine-groups{display:grid;gap:14px}
-.engine-group{border:1px solid #344050;border-radius:7px;padding:15px;background:#111822}
-.engine-group-title{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.engine-group-title h3{margin:0;font:700 14px 'Barlow Condensed';letter-spacing:1px}
-.engine-group-title h3 b{font:700 11px 'DM Sans';margin-left:5px}
-.engine-group-title p{margin:3px 0 0;color:#8490a0;font-size:10px}
-.engine-color-dot{width:9px;height:30px;border-radius:5px;flex:none}
-.torque-group{border-color:#805126}
-.torque-group .engine-color-dot{background:#ff9b35}
-.torque-group .engine-group-title h3,.torque-group .engine-group-title h3 b{color:#ff9b35}
-.power-group{border-color:#356b3b}
-.power-group .engine-color-dot{background:#72df75}
-.power-group .engine-group-title h3,.power-group .engine-group-title h3 b{color:#72df75}
-.shift-group{border-color:#394858}
-.shift-group .engine-color-dot{background:#91a0b2}
-.shift-group .engine-group-title h3{color:#d3dbe5}
-.engine-group .field-grid{gap:12px}
-.engine-group .field-grid label.unit-nm span{color:#ff9b35!important}
-.engine-group .field-grid label.unit-nm input{color:#ffb45f;border-color:#805126}
-.engine-group .field-grid label.unit-nm input:focus{border-color:#ff9b35}
-.engine-group .field-grid label.unit-kw span{color:#72df75!important}
-.engine-group .field-grid label.unit-kw input{color:#8bea8e;border-color:#356b3b}
-.engine-group .field-grid label.unit-kw input:focus{border-color:#72df75}
+/* Extended component polish — apply the Simulation du mile visual language
+   to nested cards and data panels throughout the application. */
+main .rounded-lg.bg-zinc-800\/60,
+main .rounded-lg.bg-zinc-800\/40 {
+  border: 1px solid rgba(82,82,91,.58);
+  background: linear-gradient(145deg, rgba(39,39,42,.92), rgba(24,24,27,.96));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+main .rounded-lg.border.border-zinc-800,
+main .rounded-lg.border.border-zinc-700,
+main .rounded-xl.border.border-zinc-800 {
+  background: linear-gradient(145deg, rgba(24,24,27,.92), rgba(9,9,11,.78));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+main .rounded-lg.border.border-zinc-800:hover,
+main .rounded-xl.border.border-zinc-800:hover {
+  border-color: rgba(113,113,122,.78);
+}
+main .rounded-lg.bg-zinc-950\/60,
+main .rounded-lg.bg-zinc-950\/50 {
+  border: 1px solid rgba(63,63,70,.72);
+  background: linear-gradient(145deg, rgba(24,24,27,.88), rgba(9,9,11,.82));
+}
+main .rounded-xl.bg-zinc-900 {
+  border-color: rgba(82,82,91,.62);
+  background: linear-gradient(145deg, rgba(39,39,42,.97), rgba(24,24,27,.98) 72%);
+  box-shadow: 0 14px 36px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+}
 
+/* Consistent section headers and secondary labels. */
+main h2, main h3 {
+  letter-spacing: -.02em;
+}
+main h3 {
+  font-weight: 650;
+}
+main p.text-xs.text-zinc-500,
+main p.text-sm.text-zinc-500 {
+  line-height: 1.55;
+}
+main .font-mono {
+  font-variant-numeric: tabular-nums;
+}
 
-/* Numbered curve-reading guide inside engine characteristics. */
-.curve-guide{background:#0d141d;border:1px solid #4e3b2b;border-radius:6px;padding:12px;margin-bottom:16px}
-.curve-guide-heading{font-size:9px;font-weight:700;letter-spacing:1.2px;color:#ffb45f;margin:0 0 4px}
-.curve-guide svg{display:block;width:100%;height:auto;max-height:190px;overflow:visible}
-.curve-axis{fill:none;stroke:#596575;stroke-width:1.2}
-.torque-curve{fill:none;stroke:#ff9b35;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-.curve-plateau{fill:none;stroke:#ffd09a;stroke-width:2;stroke-dasharray:4 4}
-.curve-point{fill:#ff9b35;stroke:#fff0df;stroke-width:1.5}
-.curve-number circle{fill:#ff9b35;stroke:#171e29;stroke-width:2}
-.curve-number text{fill:#15191f;font:800 12px 'DM Sans';text-anchor:middle}
-.curve-axis-label{fill:#8490a0;font:10px 'DM Sans'}
-.curve-legend{display:flex;flex-wrap:wrap;gap:8px 15px;margin-top:3px}
-.curve-legend span{font-size:9px;color:#b5bfca;white-space:nowrap}
-.curve-legend b,.field-name b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#ff9b35;color:#17120c;font-size:10px;font-weight:800;margin-right:5px;vertical-align:middle}
-.field-name{display:flex;align-items:center;gap:4px}
-.field-name b{flex:none}
-.power-group .field-name b{background:#72df75;color:#102012}
-@media(max-width:480px){.curve-legend{gap:7px 10px}.curve-legend span{font-size:8px}.curve-guide{padding:9px}}
+/* Data tables use the same restrained contrast as the race timeline. */
+main table tbody tr:last-child {
+  border-bottom-color: transparent;
+}
+main table td {
+  padding-top: .8rem;
+  padding-bottom: .8rem;
+}
+main table th {
+  white-space: nowrap;
+}
 
+/* Softer, unified control surfaces across forms and filters. */
+main input:not([type="checkbox"]),
+main select,
+main textarea {
+  border-radius: .7rem;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.22);
+}
+main input:not([type="checkbox"]):focus,
+main select:focus,
+main textarea:focus {
+  background-color: #111113;
+}
 
-/* Matching illustrative power curve, using the in-game green. */
-.power-guide{border-color:#356b3b;background:#0d1712}
-.power-guide .curve-guide-heading{color:#8bea8e}
-.power-curve{fill:none;stroke:#72df75;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-.power-point{fill:#72df75;stroke:#e4ffe5;stroke-width:1.5}
-.power-number circle{fill:#72df75;stroke:#171e29;stroke-width:2}
-.power-number text{fill:#102012;font:800 12px 'DM Sans';text-anchor:middle}
-.power-legend b{background:#72df75;color:#102012}
+/* Keep status panels semantically colored while giving them consistent depth. */
+main [class*="bg-amber-950"],
+main [class*="bg-red-950"],
+main [class*="bg-emerald-950"],
+main [class*="bg-sky-950"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 8px 22px rgba(0,0,0,.12);
+}
 
-/* Green styling for power-curve point rows, matching the torque layout. */
-.power-point-row label.unit-kw span{color:#72df75!important}
-.power-point-row label.unit-kw input{color:#8bea8e;border-color:#356b3b}
-.power-point-row label.unit-kw input:focus{border-color:#72df75}
-.power-point-row .field-name b{background:#72df75;color:#102012}
-
-/* Temporary run measurements and in-memory test history. */
-.passage-entry,.test-history{border-top:1px solid #2c3542;padding-top:16px;margin-top:16px}
-.subheading h3{font-size:12px;margin:0 0 4px;color:#e8edf4}
-.subheading p{font-size:10px;color:#8995a5;margin:0 0 12px;line-height:1.5}
-.passage-row{display:grid;grid-template-columns:55px repeat(3,minmax(0,1fr));gap:9px;align-items:end;margin:10px 0;padding:10px;background:#111822;border:1px solid #303b49;border-radius:5px}
-.passage-row>strong{font:700 14px 'Barlow Condensed';color:#d7ff45;padding-bottom:10px}
-.passage-row label{display:flex;flex-direction:column;gap:6px;color:#9da9b8;font-size:9px}
-.passage-row input{width:100%;min-width:0;background:#0d141d;border:1px solid #344050;border-radius:4px;color:#f4f6fa;padding:9px 7px;font-size:12px}
-.passage-row input:focus{outline:none;border-color:#d7ff45}
-.save-test{margin-top:8px;width:100%}
-.test-card{background:#101720;border:1px solid #354252;border-radius:6px;padding:12px;margin:10px 0}
-.test-card-head{display:flex;align-items:center;gap:10px}
-.test-card-head strong{font:700 16px 'Barlow Condensed';color:#d7ff45}
-.test-card-head>span{font-size:9px;color:#7f8c9c}
-.remove-test{margin-left:auto;border:0;background:#303b49;color:#e8edf4;border-radius:4px;width:25px;height:25px;font-size:18px;cursor:pointer}
-.test-summary{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px}
-.test-summary span,.test-ratios,.test-passages span{font-size:10px;color:#929eae}
-.test-summary b{color:#eef2f7}
-.test-ratios{margin:9px 0}
-.test-passages{display:grid;gap:4px}
-.clear-tests{margin-top:8px;width:100%}
-@media(max-width:520px){.passage-row{grid-template-columns:42px 1fr 1fr;gap:7px}.passage-row label:last-child{grid-column:2/-1}.passage-row>strong{grid-row:1/3;align-self:center}.test-summary{gap:7px 10px}}
-
-.empirical-result{margin-top:12px;padding:13px;border:1px solid #53633a;border-radius:6px;background:#1a2417}.empirical-result h3{margin:0 0 7px;font:700 15px 'Barlow Condensed';color:#d7ff45}.empirical-result p{margin:4px 0;color:#aeb9a3;font-size:10px;line-height:1.55}.empirical-result strong{color:#d7ff45}
+/* Main navigation and selected-car panel. */
+.nitro-sidebar button {
+  min-height: 40px;
+}
+.nitro-sidebar input,
+.nitro-sidebar select {
+  border-radius: .7rem;
+}
+.nitro-header .nitro-tabs {
+  background: rgba(24,24,27,.92);
+  border-color: rgba(82,82,91,.72);
+}
+.nitro-header .nitro-tabs button {
+  min-height: 38px;
+  font-weight: 600;
+}
