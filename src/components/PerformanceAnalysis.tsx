@@ -14,12 +14,13 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
     const rows = (car ? runs.filter(run => run.car_id === car.id) : [])
       .filter(run => run.final_time_s != null && Number.isFinite(Number(run.final_time_s)) && Number(run.final_time_s) > 0)
       .sort((a, b) => Number(a.final_time_s) - Number(b.final_time_s));
-    return { rows, best: rows[0] ?? null, latest: [...rows].sort((a,b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0] ?? null };
+    const bestSpeed = rows.filter(run => run.vmax_kmh != null && Number.isFinite(Number(run.vmax_kmh)) && Number(run.vmax_kmh) > 0).sort((a, b) => Number(b.vmax_kmh) - Number(a.vmax_kmh))[0] ?? null;
+    return { rows, best: rows[0] ?? null, bestSpeed, latest: [...rows].sort((a,b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0] ?? null };
   }, [car, runs]);
 
   if (!car) return <section className={panel}><h2 className="font-semibold text-lg">Analyse des performances</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour analyser ses runs enregistrés.</p></section>;
 
-  const { rows, best, latest } = data;
+  const { rows, best, bestSpeed, latest } = data;
   const delta = best && latest ? Number(latest.final_time_s) - Number(best.final_time_s) : null;
   const snapshot = best?.car_snapshot;
   const currentRatios = Array.isArray(car.ratios) ? car.ratios.slice(0, car.gears_count) : [];
@@ -43,7 +44,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
         <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-5">
           <Stat icon={<Trophy className="w-4 h-4"/>} label="Meilleur temps" value={`${fmt(Number(best!.final_time_s))} s`} detail={best!.label}/>
           <Stat icon={<Timer className="w-4 h-4"/>} label="Nombre de runs" value={String(rows.length)} detail="Avec temps au mile valide"/>
-          <Stat icon={<Gauge className="w-4 h-4"/>} label="Vmax du meilleur run" value={best!.vmax_kmh == null ? '—' : `${fmt(best!.vmax_kmh,1)} km/h`} detail="Mesure réelle"/>
+          <Stat icon={<Gauge className="w-4 h-4"/>} label="Meilleure vitesse d’arrivée" value={bestSpeed ? `${fmt(bestSpeed.vmax_kmh,1)} km/h` : '—'} detail={bestSpeed ? bestSpeed.label || 'Run sans nom' : 'Aucune mesure disponible'}/>
           <Stat icon={<TrendingUp className="w-4 h-4"/>} label="Dernier run vs record" value={delta == null ? '—' : `${delta > 0 ? '+' : ''}${fmt(delta)} s`} detail={delta == null ? 'Pas de comparaison' : delta < 0.0005 ? 'Égal au meilleur temps' : delta > 0 ? 'Plus lent que le record' : 'Nouveau meilleur temps'} tone={delta != null && delta <= 0 ? 'good' : 'normal'}/>
         </div>
       </>}
