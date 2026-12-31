@@ -16,9 +16,9 @@ const read = (value: string): number | null => {
 
 type GearRow = { gear: number; rb: number; rf: number; dt: number; rpmAfter: number | null; vmax: number };
 
-interface Props { car: Car | null; suggestedVmax: number | null; onCarUpdated: (car: Car) => void }
+interface Props { car: Car | null; onCarUpdated: (car: Car) => void }
 
-export default function DemultiplicationCalculator({ car, suggestedVmax, onCarUpdated }: Props) {
+export default function DemultiplicationCalculator({ car, onCarUpdated }: Props) {
   const [gearCount, setGearCount] = useState(4);
   const [optimalMinRpm, setOptimalMinRpm] = useState('');
   const [optimalMaxRpm, setOptimalMaxRpm] = useState('');
@@ -35,8 +35,9 @@ export default function DemultiplicationCalculator({ car, suggestedVmax, onCarUp
     setOptimalMinRpm(car?.optimal_min_rpm != null ? String(car.optimal_min_rpm) : '');
     setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
     setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
-    setTargetVmax(suggestedVmax != null ? String(suggestedVmax) : '');
-  }, [car?.id, car?.gears_count, car?.reference_speed_1st_kmh, car?.optimal_min_rpm, car?.optimal_max_rpm, car?.max_ecu_rpm, suggestedVmax]);
+    // La Vmax souhaitée est un objectif manuel, indépendant de l'historique des runs.
+    setTargetVmax('');
+  }, [car?.id, car?.gears_count, car?.reference_speed_1st_kmh, car?.optimal_min_rpm, car?.optimal_max_rpm, car?.max_ecu_rpm]);
 
   const calculation = useMemo(() => {
     const optimalMin = read(optimalMinRpm);
@@ -108,7 +109,7 @@ export default function DemultiplicationCalculator({ car, suggestedVmax, onCarUp
     setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
     setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
     setSpeedAtFiveFive(car?.reference_speed_1st_kmh != null ? String(car.reference_speed_1st_kmh) : '');
-    setTargetVmax(suggestedVmax != null ? String(suggestedVmax) : '');
+    setTargetVmax('');
   }
 
   const limiter = read(revLimiter);
