@@ -1,15 +1,39 @@
-import type { Car, Run } from '../lib/supabase';
+import { supabase, type Car, type Run } from '../lib/supabase';
 import { optimizeCarSetup } from '../lib/optimizer';
-import { Activity, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { Activity, CheckCircle2, AlertTriangle, Save, ClipboardList } from 'lucide-react';
 
-interface Props { car: Car | null; runs: Run[]; targetVmax: string }
+interface Props { car: Car | null; runs: Run[]; targetVmax: string; onCarUpdated: (car: Car) => void; onGoToRuns: () => void }
 const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
 const fmt = (value:number|null|undefined,digits=3) => value==null||!Number.isFinite(Number(value))?'—':Number(value).toFixed(digits).replace('.',',');
 const read=(value:string)=>{const n=Number(value.replace(',','.'));return value.trim()&&Number.isFinite(n)&&n>0?n:null;};
 const signed=(value:number|null,digits:number)=>value==null?'—':`${value>0?'+':''}${fmt(value,digits)}`;
 
-export default function EngineerAnalysis({car,runs,targetVmax}:Props) {
+export default function EngineerAnalysis({car,runs,targetVmax,onCarUpdated,onGoToRuns}:Props) {
+  const [savingBox,setSavingBox]=useState(false);
+  const [saveMessage,setSaveMessage]=useState('');
   if(!car)return <section className={panel}><h2 className="font-semibold text-lg">Analyse de l’ingénieur</h2><p className="text-sm text-zinc-400 mt-2">Sélectionne une voiture pour lancer l’analyse.</p></section>;
+  async function saveProposedBox(proposal: ReturnType<typeof optimizeCarSetup>) {
+    if (!car) return;
+    setSavingBox(true);
+    setSaveMessage('');
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) throw new Error('Ta session a expiré. Reconnecte-toi avant d’enregistrer.');
+      const ratios = Array.from({ length: 9 }, (_, i) => i < proposal.gears.length ? proposal.gears[i] : null);
+      const { data, error } = await supabase.from('cars')
+        .update({ gears_count: proposal.gears.length, final_drive: proposal.finalDrive, ratios, updated_at: new Date().toISOString() })
+        .eq('id', car.id).eq('user_id', user.id).select('*').single();
+      if (error) throw error;
+      if (!data) throw new Error('La boîte proposée n’a pas été retournée par la base.');
+      onCarUpdated(data as Car);
+      onGoToRuns();
+    } catch (error) {
+      setSaveMessage(error instanceof Error ? error.message : 'Impossible d’enregistrer la boîte proposée.');
+    } finally {
+      setSavingBox(false);
+    }
+  }
   const target=read(targetVmax);
   if(!target)return <section className={panel}><div className="flex items-center gap-2"><Activity className="w-5 h-5 text-emerald-400"/><h2 className="font-semibold text-lg">Analyse de l’ingénieur — {car.name}</h2></div><p className="mt-3 text-sm text-zinc-400">Renseigne d’abord la Vmax souhaitée dans l’onglet Démultiplication. L’ingénieur utilisera cette cible et la Vmax réellement mesurée sur ton meilleur run pour recalculer le RF.</p></section>;
   try {
@@ -33,6 +57,12 @@ export default function EngineerAnalysis({car,runs,targetVmax}:Props) {
       </section>
       <section className={panel+' space-y-3'}>
         <div className="flex items-center gap-2"><Activity className="w-5 h-5 text-sky-400"/><h3 className="font-semibold">Vérification après essai</h3></div>
+        <p className="text-sm text-zinc-400">Enregistre d’abord la boîte calculée sur la fiche voiture. Tu pourras ensuite saisir ton essai dans Runs : le nouveau run conservera automatiquement ce RF et ces rapports.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={()=>saveProposedBox(proposal)} disabled={savingBox} className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-orange-400 disabled:opacity-50"><Save className="w-4 h-4"/>{savingBox?'Enregistrement…':'Enregistrer la boîte proposée'}</button>
+          <button type="button" onClick={onGoToRuns} disabled={savingBox} className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2.5 text-sm text-zinc-200 hover:border-zinc-500 disabled:opacity-50"><ClipboardList className="w-4 h-4"/>Aller aux runs</button>
+        </div>
+        {saveMessage&&<p className="text-sm text-amber-400">{saveMessage}</p>}
         {comparison ? <>
           <p className="text-sm text-zinc-400">Comparaison du run le plus récent avec le meilleur run antérieur utilisant une boîte différente.</p>
           <div className="grid sm:grid-cols-2 gap-3">
