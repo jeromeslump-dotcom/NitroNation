@@ -63,6 +63,16 @@ export default function EngineerAnalysis({car,runs,targetVmax,onCarUpdated,onGoT
           </div>
           <p className="mt-2 text-xs text-zinc-300">{proposal.rpmConflict?'Le RF calculé uniquement pour la Vmax sortirait de la plage de régime. L’ingénieur privilégie la limite de régime et indique que la cible Vmax ne peut pas être garantie avec cette contrainte.':'Le RF calculé pour la Vmax maintient aussi le régime d’arrivée dans la plage optimale.'}</p>
         </div>
+        <div className={`mt-3 rounded-lg border p-4 text-sm ${proposal.diagnosis.level==='limit'?'border-red-800/70 bg-red-950/20':proposal.diagnosis.level==='weak'?'border-amber-800/70 bg-amber-950/20':proposal.diagnosis.level==='good'?'border-emerald-800/70 bg-emerald-950/20':'border-zinc-700 bg-zinc-800/40'}`}>
+          <p className="font-semibold">🔎 Capacité du moteur à exploiter la transmission — {proposal.diagnosis.title}</p>
+          <p className="mt-2 text-zinc-300">{proposal.diagnosis.detail}</p>
+          <div className="mt-3 grid sm:grid-cols-2 gap-2 text-xs text-zinc-300">
+            <p>Essais exploitables : <b>{proposal.diagnosis.comparableRuns}</b></p>
+            <p>Accélération moyenne après le dernier passage : <b>{fmt(proposal.diagnosis.endAcceleration,2)} m/s²</b></p>
+          </div>
+          {proposal.diagnosis.evidence.map((item,i)=><p key={i} className="mt-2 text-xs text-zinc-400">• {item}</p>)}
+          <p className="mt-3 text-xs text-zinc-500">Les essais avec patinage ou cabrage sont exclus de cette comparaison. Le diagnostic reste indicatif : les départs, les conditions de course et la distance du mile peuvent influencer la Vmax.</p>
+        </div>
         <h3 className="font-semibold mt-5 mb-2">Boîte proposée — résultats</h3>
         <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-3 pr-3">Rapport</th><th className="pr-3">RB</th><th className="pr-3">RF</th><th className="pr-3">DT</th><th className="pr-3">RP après passage</th><th>Vmax au rupteur</th></tr></thead><tbody>{proposal.rows.map((row,i)=><tr key={row.gear} className="border-b border-zinc-800/60"><td className="py-3 pr-3 text-orange-300">{row.gear}{row.gear===1?'ʳᵉ':'ᵉ'}</td><td className="pr-3 font-mono text-sky-300">{fmt(row.rb)}</td><td className="pr-3 font-mono text-sky-300">{fmt(row.rf)}</td><td className="pr-3 font-mono">{fmt(row.dt)}</td><td className="pr-3 font-mono">{i===0?'Départ':fmt(row.rpmAfter,0)+' tr/min'}</td><td className="font-mono text-emerald-300">{fmt(row.vmax,1)} km/h</td></tr>)}</tbody></table></div>
         <div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Régime avant</th><th>Régime après visé</th><th>Coupure connue</th></tr></thead><tbody>{proposal.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{fmt(s.shiftRpm,0)} tr/min</td><td>{fmt(s.afterShiftRpm,0)} tr/min</td><td>{fmt(s.cutMs,0)} ms</td></tr>)}</tbody></table></div>
