@@ -1,6 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
-import { Activity, Flag, Gauge, Timer, Trophy } from 'lucide-react';
+import { Activity, Flag, Gauge, Trophy } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
 
@@ -73,7 +73,8 @@ export default function TheoreticalRun({ car, runs }: Props) {
               <div className="absolute right-0 top-0 h-full w-1 bg-orange-400" />
               <div className="absolute left-1/2 top-0 h-full w-px bg-sky-300/60" />
               {shifts.map((shift, index) => {
-                const x = shifts.length === 1 ? 50 : 8 + (index / (shifts.length - 1)) * 84;
+                const rawX = shifts.length === 1 ? 50 : 8 + (index / (shifts.length - 1)) * 84;
+                const x = Math.abs(rawX - 50) < 7 ? (rawX < 50 ? rawX - 7 : rawX + 7) : rawX;
                 return <div key={shift.gear} className="absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%` }}>
                   <span className="block h-5 w-5 rounded-full border-[3px] border-zinc-950 bg-orange-400 shadow-[0_0_12px_rgba(251,146,60,0.65)]" />
                 </div>;
@@ -118,6 +119,3 @@ export default function TheoreticalRun({ car, runs }: Props) {
   </div>;
 }
 
-function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return <div className="rounded-lg bg-zinc-800/70 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400">{icon}{label}</div><p className="mt-1 font-mono text-lg">{value}</p></div>;
-}
