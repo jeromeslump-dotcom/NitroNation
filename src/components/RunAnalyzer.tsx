@@ -25,8 +25,9 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       // Supprime d'abord les mesures détaillées liées au run, puis le run lui-même.
       const { error: shiftsError } = await supabase.from('run_shifts').delete().eq('run_id', run.id).eq('user_id', user.id);
       if (shiftsError) throw shiftsError;
-      const { error: runError } = await supabase.from('runs').delete().eq('id', run.id).eq('user_id', user.id);
+      const { data: deletedRuns, error: runError } = await supabase.from('runs').delete().eq('id', run.id).eq('user_id', user.id).select('id');
       if (runError) throw runError;
+      if (!deletedRuns || deletedRuns.length !== 1) throw new Error('Le run n’a pas été supprimé : vérifie les autorisations de suppression.');
       setNotice(`Run « ${run.label || 'Sans nom'} » supprimé.`);
       await onRunsChanged();
     } catch (error) {
