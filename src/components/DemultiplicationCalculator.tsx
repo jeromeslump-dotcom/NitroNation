@@ -127,8 +127,11 @@ export default function DemultiplicationCalculator({ car, onCarUpdated, targetVm
         <label className="block text-sm text-zinc-400">Vitesse de référence en 1ʳᵉ au rupteur (km/h)
           <input type="text" inputMode="decimal" value={speedAtFiveFive} onChange={e => setSpeedAtFiveFive(e.target.value)} className={field} placeholder="Ex. : 35"/>
         </label>
-        <label className="block text-sm text-zinc-400 sm:col-span-2">Vmax souhaitée sur le dernier rapport (km/h)
+        <label className="block text-sm text-zinc-400">Vmax souhaitée sur le dernier rapport (km/h)
           <input type="text" inputMode="decimal" value={targetVmax} onChange={e => onTargetVmaxChange(e.target.value)} className={field} placeholder="Ex. : 300"/>
+        </label>
+        <label className="block text-sm text-zinc-400">Rupteur (tr/min)
+          <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 7000"/>
         </label>
         <div className="grid grid-cols-2 gap-3 sm:col-span-2">
           <label className="block text-sm text-zinc-400">Début de la plage optimale (tr/min)
@@ -138,9 +141,6 @@ export default function DemultiplicationCalculator({ car, onCarUpdated, targetVm
             <input type="text" inputMode="decimal" value={optimalMaxRpm} onChange={e => setOptimalMaxRpm(e.target.value)} className={field} placeholder="Ex. : 6600"/>
           </label>
         </div>
-        <label className="block text-sm text-zinc-400">Rupteur (tr/min)
-          <input type="text" inputMode="decimal" value={revLimiter} onChange={e => setRevLimiter(e.target.value)} className={field} placeholder="Ex. : 7000"/>
-        </label>
       </div>
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400 space-y-1">
         <p><strong className="text-zinc-200">Limites du jeu :</strong> RF de 1,000 à 5,000 · RB de 0,400 à 5,000.</p>
