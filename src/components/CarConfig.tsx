@@ -169,7 +169,6 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               Vitesse de référence en 1ʳᵉ au rupteur (km/h)
               <input type="number" min="0.1" step="0.1" value={form.reference_speed_1st_kmh ?? ''} onChange={e => set('reference_speed_1st_kmh', num(e.target.value))} placeholder="Ex. 35" className={input}/>
             </label>
-          </div>
             <label className="block text-sm text-zinc-300">
               Régime du rupteur (tr/min)
               <input type="number" min="1" step="10" value={form.max_ecu_rpm ?? ''} onChange={e => set('max_ecu_rpm', num(e.target.value))} placeholder="Ex. 7000" className={input}/>
