@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Car, Run, ShiftPoint } from '../lib/supabase';
-import { BarChart3, Gauge, Flag, Timer, Trophy, Settings2 } from 'lucide-react';
+import { BarChart3, Gauge, Timer, Trophy, Settings2 } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
 const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
@@ -58,7 +58,7 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
           {[{ title: 'Meilleur temps au mile', run: best, shifts: bestTimeShifts }, { title: 'Meilleure vitesse d’arrivée', run: bestSpeed, shifts: bestSpeedShifts }].map((item, index) => <div key={index} className="rounded-lg border border-zinc-800 p-3 min-w-0">
             <h4 className="font-semibold text-orange-400">{item.title}</h4>
             <p className="text-xs text-zinc-500 mt-1 mb-3">{item.run?.label || 'Aucun run disponible'}{item.run ? ` · ${fmt(item.run.final_time_s)} s · ${item.run.vmax_kmh == null ? 'Vmax —' : `${fmt(item.run.vmax_kmh,1)} km/h`}` : ''}</p>
-            {item.shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée.</p> : <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{item.shifts.map((shift, i) => <tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
+            {item.shifts.length === 0 ? <p className="text-sm text-zinc-500">Aucune mesure de passage enregistrée.</p> : <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Démultiplication totale</th><th>Temps</th><th>Vitesse</th><th>Régime</th></tr></thead><tbody>{item.shifts.map((shift, i) => <tr key={shift.gear ?? i} className="border-b border-zinc-800/60"><td className="py-2 text-orange-400">{shift.gear} → {shift.gear+1}</td><td className="font-mono">{(() => { const snap = item.run?.car_snapshot as Partial<Car> | undefined; const runData = item.run as (Run & {final_drive?:number;ratios?:number[]}) | null; const rf = Number(snap?.final_drive ?? runData?.final_drive); const ratios = (snap?.ratios ?? runData?.ratios ?? []) as number[]; const rb = Number(ratios[shift.gear-1]); return Number.isFinite(rf) && rf > 0 && Number.isFinite(rb) && rb > 0 ? fmt(rf * rb) : '—'; })()}</td><td>{fmt(shift.time_s,2)} s</td><td>{fmt(shift.speed_kmh,1)} km/h</td><td>{shift.rpm == null ? '—' : `${fmt(shift.rpm,0)} tr/min`}</td></tr>)}</tbody></table></div>}
           </div>)}
         </div>
       </section>
