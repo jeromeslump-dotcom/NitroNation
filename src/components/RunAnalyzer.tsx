@@ -24,15 +24,24 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       if (userError || !user) throw new Error('Ta session a expiré. Reconnecte-toi avant de supprimer.');
       // La clé étrangère run_shifts_run_owner_fk supprime automatiquement les passages
       // liés au run. Une seule suppression évite une opération intermédiaire inutile.
-      const { data: deletedRuns, error: runError } = await supabase
+      const { error: runError } = await supabase
         .from('runs')
         .delete()
         .eq('id', run.id)
-        .eq('user_id', user.id)
-        .select('id');
+        .eq('user_id', user.id);
       if (runError) throw new Error(`Suppression refusée par la base : ${runError.message}`);
-      if (!deletedRuns || deletedRuns.length !== 1) {
-        throw new Error('Aucun run supprimé : la ligne ne correspond pas au compte connecté ou la suppression est bloquée par les autorisations.');
+
+      // PostgREST peut répondre sans représentation de la ligne supprimée.
+      // On vérifie donc séparément que le run n'existe réellement plus.
+      const { data: remainingRun, error: verifyError } = await supabase
+        .from('runs')
+        .select('id')
+        .eq('id', run.id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (verifyError) throw new Error(`Suppression envoyée, mais vérification impossible : ${verifyError.message}`);
+      if (remainingRun) {
+        throw new Error('Supabase n’a supprimé aucune ligne. Vérifie que tu es connecté au compte propriétaire de ce run.');
       }
       setNotice(`Run « ${run.label || 'Sans nom'} » supprimé.`);
       await onRunsChanged();
