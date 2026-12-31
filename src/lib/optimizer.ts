@@ -4,7 +4,7 @@ export type ShiftRecommendation = { gear:number; shiftRpm:number; afterShiftRpm:
 export type GearAnalysisRow = { gear:number; rb:number; rf:number; dt:number; rpmAfter:number|null; vmax:number };
 export type RunComparison = { reference:Run; test:Run; timeDelta:number|null; vmaxDelta:number|null };
 export type CarOptimization = {
-  finalDrive:number; gears:number[]; rows:GearAnalysisRow[];
+  finalDrive:number; referenceFinalDrive:number; gears:number[]; rows:GearAnalysisRow[];
   launchRpm:number|null; launchFeedback:'spin'|'good'|'wheelie'|null;
   shifts:ShiftRecommendation[]; referenceTime:number; referenceRun:string;
   measuredVmax:number; targetVmax:number; comparison:RunComparison|null; notes:string[];
@@ -22,7 +22,12 @@ const sameBox=(a:Run,b:Run)=>{
 /** Calibre la nouvelle transmission sur la Vmax réellement mesurée du run de référence. */
 export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimization {
   const carRuns=runs.filter(r=>r.car_id===car.id&&valid(num(r.final_time_s))&&r.car_snapshot);
-  const bestRun=[...carRuns].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null;
+  if(!carRuns.length)throw new Error('Il faut au moins un run réel enregistré avec son instantané de transmission.');
+  const ordered=[...carRuns].sort((a,b)=>String(a.created_at??'').localeCompare(String(b.created_at??'')));
+  const latest=ordered[ordered.length-1];
+  const olderDifferentBox=ordered.slice(0,-1).filter(r=>!sameBox(latest,r));
+  const referencePool=olderDifferentBox.length?olderDifferentBox:carRuns;
+  const bestRun=[...referencePool].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null;
   if(!bestRun)throw new Error('Il faut au moins un run réel enregistré avec son instantané de transmission.');
   const snapshot=snapshotOf(bestRun)!;
   const count=num(snapshot.gears_count??car.gears_count);
@@ -59,10 +64,8 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     cutMs:Math.max(0,num(snapshot.shift_time_ms??car.shift_time_ms)||0)
   }));
 
-  const ordered=[...carRuns].sort((a,b)=>String(a.created_at??'').localeCompare(String(b.created_at??'')));
-  const latest=ordered[ordered.length-1]??null;
-  const prior=latest?ordered.filter(r=>r.id!==latest.id&&String(r.created_at??'')<=String(latest.created_at??'')).sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
-  const comparison=latest&&prior&&!sameBox(latest,prior)?{
+  const prior=olderDifferentBox.length?olderDifferentBox.sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
+  const comparison=prior?{
     reference:prior,test:latest,
     timeDelta:valid(num(latest.final_time_s))&&valid(num(prior.final_time_s))?num(latest.final_time_s)-num(prior.final_time_s):null,
     vmaxDelta:valid(num(latest.vmax_kmh))&&valid(num(prior.vmax_kmh))?num(latest.vmax_kmh)-num(prior.vmax_kmh):null
@@ -76,6 +79,6 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     'La Vmax affichée dans le tableau est une estimation calibrée sur la Vmax réelle du run ; elle doit être vérifiée en jeu.',
     'Le temps au mile ne peut pas être prédit de façon fiable avec les seules données disponibles. Il sera évalué après le prochain run, par comparaison avec un run antérieur utilisant une autre boîte.'
   ];
-  return {finalDrive:rf,gears,rows,launchRpm:bestRun.launch_rpm==null?null:num(bestRun.launch_rpm),launchFeedback:bestRun.launch_feedback??null,
+  return {finalDrive:rf,referenceFinalDrive:oldRf,gears,rows,launchRpm:bestRun.launch_rpm==null?null:num(bestRun.launch_rpm),launchFeedback:bestRun.launch_feedback??null,
     shifts,referenceTime:num(bestRun.final_time_s),referenceRun:bestRun.label||'Meilleur run',measuredVmax,targetVmax,comparison,notes};
 }
