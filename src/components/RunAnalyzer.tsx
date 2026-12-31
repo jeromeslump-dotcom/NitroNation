@@ -22,12 +22,18 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     try {
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError || !user) throw new Error('Ta session a expiré. Reconnecte-toi avant de supprimer.');
-      // Supprime d'abord les mesures détaillées liées au run, puis le run lui-même.
-      const { error: shiftsError } = await supabase.from('run_shifts').delete().eq('run_id', run.id).eq('user_id', user.id);
-      if (shiftsError) throw shiftsError;
-      const { data: deletedRuns, error: runError } = await supabase.from('runs').delete().eq('id', run.id).eq('user_id', user.id).select('id');
-      if (runError) throw runError;
-      if (!deletedRuns || deletedRuns.length !== 1) throw new Error('Le run n’a pas été supprimé : vérifie les autorisations de suppression.');
+      // La clé étrangère run_shifts_run_owner_fk supprime automatiquement les passages
+      // liés au run. Une seule suppression évite une opération intermédiaire inutile.
+      const { data: deletedRuns, error: runError } = await supabase
+        .from('runs')
+        .delete()
+        .eq('id', run.id)
+        .eq('user_id', user.id)
+        .select('id');
+      if (runError) throw new Error(`Suppression refusée par la base : ${runError.message}`);
+      if (!deletedRuns || deletedRuns.length !== 1) {
+        throw new Error('Aucun run supprimé : la ligne ne correspond pas au compte connecté ou la suppression est bloquée par les autorisations.');
+      }
       setNotice(`Run « ${run.label || 'Sans nom'} » supprimé.`);
       await onRunsChanged();
     } catch (error) {
