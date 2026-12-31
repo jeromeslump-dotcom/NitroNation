@@ -116,7 +116,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
       endAcceleration===null?'Accélération moyenne sur le dernier segment indisponible.':`Accélération moyenne après le dernier passage : ${endAcceleration.toFixed(2)} m/s².`
     ];
     if(spread>=0.08&&vmaxDelta<=0.5){
-      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:'Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. Vérifier les régimes et comportements de lancement avant d'attribuer ce plateau à la puissance moteur ; les runs avec patinage restent inclus.',evidence,endAcceleration,comparableRuns:comparable.length};
+      diagnosis={level:'limit',title:'Plateau de Vmax : l’allongement ne rapporte plus',detail:"Les essais indiquent que la Vmax ne progresse pratiquement plus quand le RF est allongé. Vérifier les régimes et comportements de lancement avant d'attribuer ce plateau à la puissance moteur ; les runs avec patinage restent inclus.",evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta>1){
       diagnosis={level:'weak',title:'Le rapport plus long semble difficile à tirer',detail:'Le RF plus court obtient une Vmax supérieure au RF plus long. Cela suggère que le moteur exploite moins bien l’allongement sur la distance du mile ; tester un RF intermédiaire ou plus court.',evidence,endAcceleration,comparableRuns:comparable.length};
     }else if(spread>=0.08&&vmaxDelta< -1){
@@ -125,7 +125,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
       diagnosis={level:'uncertain',title:'Effet du RF encore peu net',detail:'Les écarts de Vmax sont trop faibles pour conclure. Les différences de lancement et de conditions peuvent encore influencer les résultats.',evidence,endAcceleration,comparableRuns:comparable.length};
     }
   }else if(comparable.length===1){
-    diagnosis={...diagnosis,detail:'Un seul essai exploitable avec le même étagement. Un deuxième essai avec un RF différent et un départ propre permettra de mesurer la tendance.',evidence:[`Accélération moyenne après le dernier passage : ${endAcceleration===null?'indisponible':endAcceleration.toFixed(2)+' m/s²'}.`]};
+    diagnosis={...diagnosis,detail:'Un seul essai exploitable avec le même étagement. Un deuxième essai avec un RF différent permettra de mesurer la tendance ; le comportement au départ sera pris en compte sans exclure le run.',evidence:[`Accélération moyenne après le dernier passage : ${endAcceleration===null?'indisponible':endAcceleration.toFixed(2)+' m/s²'}.`]};
   }
   const prior=olderDifferentBox.length?[...olderDifferentBox].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
   const comparison=prior?{
