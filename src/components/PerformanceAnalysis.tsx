@@ -6,7 +6,6 @@ interface Props { car: Car | null; runs: Run[] }
 const panel = "bg-zinc-900 border border-zinc-800 rounded-xl p-5";
 const fmt = (value: number | null | undefined, digits = 3) =>
   value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(digits).replace('.', ',');
-const dateLabel = (value?: string) => value ? new Date(value).toLocaleString('fr-FR') : 'Date inconnue';
 
 export default function PerformanceAnalysis({ car, runs }: Props) {
   const data = useMemo(() => {
@@ -25,7 +24,6 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
   const gearCount = Number(snapshot?.gears_count ?? 0);
   const bestTimeShifts: ShiftPoint[] = Array.isArray(best?.shifts) ? best.shifts : [];
   const bestSpeedShifts: ShiftPoint[] = Array.isArray(bestSpeed?.shifts) ? bestSpeed.shifts : [];
-
 
   return <div className="space-y-6">
     <section className={panel}>
@@ -68,13 +66,13 @@ export default function PerformanceAnalysis({ car, runs }: Props) {
 
     <section className={panel + " space-y-3"}>
       <div className="flex items-center gap-2"><Settings2 className="w-5 h-5 text-orange-400"/><h3 className="font-semibold">Comparaison de tous les runs</h3></div>
-      {rows.length === 0 ? <p className="text-sm text-zinc-500">Les résultats apparaîtront ici dès le premier run valide.</p> : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[720px]"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Run</th><th>Date</th><th>Temps</th><th>Écart record</th><th>Vmax</th><th>Lancement</th><th>Arrivée</th></tr></thead><tbody>{rows.map((run,i)=>{const gap=Number(run.final_time_s)-Number(best!.final_time_s);return <tr key={run.id} className="border-b border-zinc-800/60"><td className="py-3">{i===0&&<span className="text-amber-400 mr-1">★</span>}{run.label || 'Run sans nom'}</td><td className="text-zinc-400">{dateLabel(run.created_at)}</td><td className="font-mono font-semibold">{fmt(run.final_time_s)} s</td><td className={gap<0.0005?'text-emerald-400':'text-zinc-400'}>{gap<0.0005?'Record':`+${fmt(gap)} s`}</td><td>{run.vmax_kmh==null?'—':`${fmt(run.vmax_kmh,1)} km/h`}</td><td>{run.launch_rpm==null?'—':fmt(run.launch_rpm,0)}</td><td>{run.arrival_rpm==null?'—':fmt(run.arrival_rpm,0)}</td></tr>})}</tbody></table></div>}
+      {rows.length === 0 ? <p className="text-sm text-zinc-500">Les résultats apparaîtront ici dès le premier run valide.</p> : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[650px]"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Run</th><th>Temps</th><th>Écart record</th><th>Vmax</th><th>Lancement</th><th>Arrivée</th></tr></thead><tbody>{rows.map((run,i)=>{const gap=Number(run.final_time_s)-Number(best!.final_time_s);return <tr key={run.id} className="border-b border-zinc-800/60"><td className="py-3">{i===0&&<span className="text-amber-400 mr-1">★</span>}{run.label || 'Run sans nom'}</td><td className="font-mono font-semibold">{fmt(run.final_time_s)} s</td><td className={gap<0.0005?'text-emerald-400':'text-zinc-400'}>{gap<0.0005?'Record':`+${fmt(gap)} s`}</td><td>{run.vmax_kmh==null?'—':`${fmt(run.vmax_kmh,1)} km/h`}</td><td>{run.launch_rpm==null?'—':fmt(run.launch_rpm,0)}</td><td>{run.arrival_rpm==null?'—':fmt(run.arrival_rpm,0)}</td></tr>})}</tbody></table></div>}
       <p className="text-xs text-zinc-500">Les écarts sont calculés par rapport au meilleur temps enregistré. Les données manquantes restent affichées comme telles ; aucune mesure n’est déduite.</p>
     </section>
   </div>;
 }
 
-function Stat({icon,label,value,detail,tone='normal'}:{icon:ReactNode;label:string;value:string;detail:string;tone?:'good'|'normal'}) {
-  return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-2">{icon}{label}</div><p className={`text-xl font-bold font-mono ${tone==='good'?'text-emerald-400':''}`}>{value}</p><p className="text-xs text-zinc-500 mt-1 truncate">{detail}</p></div>;
+function Stat({icon,label,value,detail}:{icon:ReactNode;label:string;value:string;detail:string}) {
+  return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-2">{icon}{label}</div><p className="text-xl font-bold font-mono">{value}</p><p className="text-xs text-zinc-500 mt-1 truncate">{detail}</p></div>;
 }
 function Value({label,value}:{label:string;value:string}) { return <div className="rounded-lg bg-zinc-800/60 p-3"><p className="text-xs text-zinc-500 mb-1">{label}</p><p className="font-medium break-words">{value}</p></div>; }
