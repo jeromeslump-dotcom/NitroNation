@@ -32,7 +32,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const carRuns=runs.filter(r=>r.car_id===car.id&&valid(num(r.final_time_s))&&r.car_snapshot);
   if(!carRuns.length)throw new Error('Il faut au moins un run réel enregistré avec son instantané de transmission.');
   const ordered=[...carRuns].sort((a,b)=>String(a.created_at??'').localeCompare(String(b.created_at??'')));
-  const latest=ordered[ordered.length-1];
+  // Ne pas calibrer la proposition sur un départ explicitement perturbé (patinage/cabrage).\n  // On conserve le dernier run perturbé uniquement s'il n'existe aucun run exploitable.\n  const latest=[...ordered].reverse().find(r=>r.launch_feedback!=='spin'&&r.launch_feedback!=='wheelie')??ordered[ordered.length-1];
   const olderDifferentBox=ordered.slice(0,-1).filter(r=>!sameBox(latest,r));
   const snapshot=snapshotOf(latest)!;
   const count=num(snapshot.gears_count??car.gears_count);
