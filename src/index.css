@@ -125,3 +125,98 @@ main button[class*="bg-emerald-500"]:not(:disabled):hover {
   main section.rounded-xl { padding: 1rem; border-radius: 1rem; }
   .nitro-tabs button { padding-left: .7rem; padding-right: .7rem; }
 }
+
+
+/* Extended component polish — apply the Simulation du mile visual language
+   to nested cards and data panels throughout the application. */
+main .rounded-lg.bg-zinc-800\/60,
+main .rounded-lg.bg-zinc-800\/40 {
+  border: 1px solid rgba(82,82,91,.58);
+  background: linear-gradient(145deg, rgba(39,39,42,.92), rgba(24,24,27,.96));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+main .rounded-lg.border.border-zinc-800,
+main .rounded-lg.border.border-zinc-700,
+main .rounded-xl.border.border-zinc-800 {
+  background: linear-gradient(145deg, rgba(24,24,27,.92), rgba(9,9,11,.78));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+main .rounded-lg.border.border-zinc-800:hover,
+main .rounded-xl.border.border-zinc-800:hover {
+  border-color: rgba(113,113,122,.78);
+}
+main .rounded-lg.bg-zinc-950\/60,
+main .rounded-lg.bg-zinc-950\/50 {
+  border: 1px solid rgba(63,63,70,.72);
+  background: linear-gradient(145deg, rgba(24,24,27,.88), rgba(9,9,11,.82));
+}
+main .rounded-xl.bg-zinc-900 {
+  border-color: rgba(82,82,91,.62);
+  background: linear-gradient(145deg, rgba(39,39,42,.97), rgba(24,24,27,.98) 72%);
+  box-shadow: 0 14px 36px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+}
+
+/* Consistent section headers and secondary labels. */
+main h2, main h3 {
+  letter-spacing: -.02em;
+}
+main h3 {
+  font-weight: 650;
+}
+main p.text-xs.text-zinc-500,
+main p.text-sm.text-zinc-500 {
+  line-height: 1.55;
+}
+main .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Data tables use the same restrained contrast as the race timeline. */
+main table tbody tr:last-child {
+  border-bottom-color: transparent;
+}
+main table td {
+  padding-top: .8rem;
+  padding-bottom: .8rem;
+}
+main table th {
+  white-space: nowrap;
+}
+
+/* Softer, unified control surfaces across forms and filters. */
+main input:not([type="checkbox"]),
+main select,
+main textarea {
+  border-radius: .7rem;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.22);
+}
+main input:not([type="checkbox"]):focus,
+main select:focus,
+main textarea:focus {
+  background-color: #111113;
+}
+
+/* Keep status panels semantically colored while giving them consistent depth. */
+main [class*="bg-amber-950"],
+main [class*="bg-red-950"],
+main [class*="bg-emerald-950"],
+main [class*="bg-sky-950"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 8px 22px rgba(0,0,0,.12);
+}
+
+/* Main navigation and selected-car panel. */
+.nitro-sidebar button {
+  min-height: 40px;
+}
+.nitro-sidebar input,
+.nitro-sidebar select {
+  border-radius: .7rem;
+}
+.nitro-header .nitro-tabs {
+  background: rgba(24,24,27,.92);
+  border-color: rgba(82,82,91,.72);
+}
+.nitro-header .nitro-tabs button {
+  min-height: 38px;
+  font-weight: 600;
+}
