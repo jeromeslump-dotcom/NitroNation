@@ -72,11 +72,13 @@ export default function TheoreticalRun({ car, runs }: Props) {
               <div className="absolute left-0 top-0 h-full w-1 bg-emerald-400" />
               <div className="absolute right-0 top-0 h-full w-1 bg-orange-400" />
               <div className="absolute left-1/2 top-0 h-full w-px bg-sky-300/60" />
-              {shifts.map((shift, index) => {
-                const rawX = shifts.length === 1 ? 50 : 8 + (index / (shifts.length - 1)) * 84;
-                const x = Math.abs(rawX - 50) < 7 ? (rawX < 50 ? rawX - 7 : rawX + 7) : rawX;
+              {shifts.map(shift => {
+                // Les temps de passage sont des temps écoulés depuis le départ :
+                // leur position doit donc être proportionnelle au temps total du mile.
+                const totalTime = Number(bestRun.final_time_s);
+                const x = Math.max(0, Math.min(100, (Number(shift.time_s) / totalTime) * 100));
                 return <div key={shift.gear} className="absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%` }}>
-                  <span className="block h-5 w-5 rounded-full border-[3px] border-zinc-950 bg-orange-400 shadow-[0_0_12px_rgba(251,146,60,0.65)]" />
+                  <span className="block h-5 w-5 rounded-full border-[3px] border-zinc-950 bg-orange-400 shadow-[0_0_12px_rgba(251,146,60,0.65)]" title={`${shift.gear}→${shift.gear + 1} · ${fmt(shift.time_s)} s`} />
                 </div>;
               })}
               <div className="absolute left-0 top-1/2 z-[3] h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-zinc-950 bg-emerald-400" />
@@ -89,7 +91,7 @@ export default function TheoreticalRun({ car, runs }: Props) {
               <div className="text-right"><p className="font-bold tracking-wide text-orange-300">ARRIVÉE</p><p className="text-zinc-500">1 609,344 m</p></div>
             </div>
           </div>
-          <p className="mt-3 text-center text-[11px] text-zinc-500">Les points orange suivent l’ordre des passages enregistrés ; le repère du demi-mile est visuel, aucun temps intermédiaire n’est estimé.</p>
+          <p className="mt-3 text-center text-[11px] text-zinc-500">Les points orange sont positionnés selon le temps réel écoulé depuis le départ, rapporté au temps total du mile. Le repère du demi-mile est visuel : aucun temps intermédiaire n’est estimé.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
