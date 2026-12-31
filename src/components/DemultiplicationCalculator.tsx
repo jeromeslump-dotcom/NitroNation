@@ -16,15 +16,14 @@ const read = (value: string): number | null => {
 
 type GearRow = { gear: number; rb: number; rf: number; dt: number; rpmAfter: number | null; vmax: number };
 
-interface Props { car: Car | null; onCarUpdated: (car: Car) => void }
+interface Props { car: Car | null; onCarUpdated: (car: Car) => void; targetVmax: string; onTargetVmaxChange: (value: string) => void }
 
-export default function DemultiplicationCalculator({ car, onCarUpdated }: Props) {
+export default function DemultiplicationCalculator({ car, onCarUpdated, targetVmax, onTargetVmaxChange }: Props) {
   const [gearCount, setGearCount] = useState(4);
   const [optimalMinRpm, setOptimalMinRpm] = useState('');
   const [optimalMaxRpm, setOptimalMaxRpm] = useState('');
   const [revLimiter, setRevLimiter] = useState('');
   const [speedAtFiveFive, setSpeedAtFiveFive] = useState('');
-  const [targetVmax, setTargetVmax] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState('');
 
@@ -35,8 +34,6 @@ export default function DemultiplicationCalculator({ car, onCarUpdated }: Props)
     setOptimalMinRpm(car?.optimal_min_rpm != null ? String(car.optimal_min_rpm) : '');
     setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
     setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
-    // La Vmax souhaitée est un objectif manuel, indépendant de l'historique des runs.
-    setTargetVmax('');
   }, [car?.id, car?.gears_count, car?.reference_speed_1st_kmh, car?.optimal_min_rpm, car?.optimal_max_rpm, car?.max_ecu_rpm]);
 
   const calculation = useMemo(() => {
@@ -109,7 +106,6 @@ export default function DemultiplicationCalculator({ car, onCarUpdated }: Props)
     setOptimalMaxRpm(car?.optimal_max_rpm != null ? String(car.optimal_max_rpm) : '');
     setRevLimiter(car?.max_ecu_rpm != null ? String(car.max_ecu_rpm) : '');
     setSpeedAtFiveFive(car?.reference_speed_1st_kmh != null ? String(car.reference_speed_1st_kmh) : '');
-    setTargetVmax('');
   }
 
   const limiter = read(revLimiter);
@@ -132,7 +128,7 @@ export default function DemultiplicationCalculator({ car, onCarUpdated }: Props)
           <input type="text" inputMode="decimal" value={speedAtFiveFive} onChange={e => setSpeedAtFiveFive(e.target.value)} className={field} placeholder="Ex. : 35"/>
         </label>
         <label className="block text-sm text-zinc-400 sm:col-span-2">Vmax souhaitée sur le dernier rapport (km/h)
-          <input type="text" inputMode="decimal" value={targetVmax} onChange={e => setTargetVmax(e.target.value)} className={field} placeholder="Ex. : 300"/>
+          <input type="text" inputMode="decimal" value={targetVmax} onChange={e => onTargetVmaxChange(e.target.value)} className={field} placeholder="Ex. : 300"/>
         </label>
         <div className="grid grid-cols-2 gap-3 sm:col-span-2">
           <label className="block text-sm text-zinc-400">Début de la plage optimale (tr/min)
