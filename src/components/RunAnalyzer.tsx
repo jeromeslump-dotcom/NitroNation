@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase, type Car, type Run, type ShiftPoint } from '../lib/supabase';
-import { Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw } from 'lucide-react';
+import { Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw, ChevronDown, Activity } from 'lucide-react';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
-  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null);
+  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]);
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
   useEffect(()=>{
@@ -168,7 +168,45 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       <button onClick={saveRun} disabled={!car||saving} className="bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 px-6 text-sm">{saving?'Enregistrement…':'Enregistrer le run'}</button>
       {notice&&<p className="text-sm text-amber-400 flex gap-2"><CircleAlert className="w-4 h-4 shrink-0"/>{notice}</p>}
     </section>
-    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{run.label}</h3><button type="button" onClick={()=>deleteRun(run)} disabled={deletingRunId!==null} className="inline-flex items-center gap-1.5 rounded-lg border border-red-900/70 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/50 disabled:opacity-40" aria-label={`Supprimer le run ${run.label}`}><Trash2 className="w-3.5 h-3.5"/>{deletingRunId===run.id?'Suppression…':'Supprimer'}</button></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Comportement au départ" value={run.launch_feedback==='spin'?'Patine':run.launch_feedback==='good'?'Bon':run.launch_feedback==='wheelie'?'Cabré':'Non renseigné'}/></div>{(() => { const snap = run.car_snapshot as (Partial<Car> & { gears_count?: number; ratios?: (number|null)[]; final_drive?: number|null }) | null; const count = Number(snap?.gears_count ?? run.gears_count ?? 0); const ratios = Array.isArray(snap?.ratios) ? snap.ratios : (Array.isArray(run.ratios) ? run.ratios : []); const rf = snap?.final_drive ?? run.final_drive; const complete = !!snap && Number.isInteger(count) && count > 0 && Number(rf) > 0 && ratios.slice(0, count).length === count && ratios.slice(0, count).every(value => value != null && Number(value) > 0); return <p className={`text-xs ${complete ? 'text-emerald-400' : 'text-amber-400'}`}>Instantané moteur/transmission : {complete ? 'complet' : 'incomplet — rapports ou rapport final manquants'}.</p>; })()}<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
+    <section className="space-y-3"><h2 className="font-semibold text-lg">Historique des runs{car?` — ${car.name}`:''}</h2>{carRuns.length===0?<p className="text-sm text-zinc-500">Aucun run enregistré pour cette voiture.</p>:carRuns.slice().reverse().map(run=><article key={run.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{run.label}</h3><button type="button" onClick={()=>deleteRun(run)} disabled={deletingRunId!==null} className="inline-flex items-center gap-1.5 rounded-lg border border-red-900/70 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/50 disabled:opacity-40" aria-label={`Supprimer le run ${run.label}`}><Trash2 className="w-3.5 h-3.5"/>{deletingRunId===run.id?'Suppression…':'Supprimer'}</button></div><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric icon={<Timer className="w-4 h-4"/>} title="Temps au mile" value={run.final_time_s!=null?`${run.final_time_s} s`:'—'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Vmax réelle" value={run.vmax_kmh!=null?`${run.vmax_kmh} km/h`:'—'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Régime à l’arrivée" value={run.arrival_rpm!=null?`${run.arrival_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Gauge className="w-4 h-4"/>} title="Régime de lancement" value={run.launch_rpm!=null?`${run.launch_rpm} tr/min`:'Non renseigné'}/><Metric icon={<Flag className="w-4 h-4"/>} title="Comportement au départ" value={run.launch_feedback==='spin'?'Patine':run.launch_feedback==='good'?'Bon':run.launch_feedback==='wheelie'?'Cabré':'Non renseigné'}/></div>{(() => {
+        const snap = run.car_snapshot as (Partial<Car> & { gears_count?: number; ratios?: (number|null)[]; final_drive?: number|null }) | null;
+        const count = Number(snap?.gears_count ?? run.gears_count ?? 0);
+        const ratios = Array.isArray(snap?.ratios) ? snap.ratios : (Array.isArray(run.ratios) ? run.ratios : []);
+        const rf = snap?.final_drive ?? run.final_drive;
+        const complete = !!snap && Number.isInteger(count) && count > 0 && Number(rf) > 0 && ratios.slice(0, count).length === count && ratios.slice(0, count).every(value => value != null && Number(value) > 0);
+        const expanded = expandedSnapshots.includes(run.id);
+        const fmt = (value: unknown, digits=3) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(digits).replace('.', ',');
+        return <div className="space-y-3">
+          <button type="button" onClick={()=>setExpandedSnapshots(current=>expanded?current.filter(id=>id!==run.id):[...current,run.id])} aria-expanded={expanded} className={`w-full flex items-center justify-between gap-3 text-left text-xs ${complete?'text-emerald-400':'text-amber-400'} hover:text-white`}>
+            <span>Instantané moteur/transmission : {complete ? 'complet' : 'incomplet — rapports ou rapport final manquants'}</span>
+            <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${expanded?'rotate-180':''}`}/>
+          </button>
+          {expanded && <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-4 space-y-4">
+            <div>
+              <h4 className="text-sm font-semibold mb-2">Transmission enregistrée pour ce run</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Rapport final (RF)" value={fmt(rf)}/>
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Nombre de rapports" value={String(count||'—')}/>
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Vitesse de référence 1ʳᵉ" value={snap?.reference_speed_1st_kmh!=null?fmt(snap.reference_speed_1st_kmh,1)+' km/h':'—'}/>
+                <Metric icon={<Timer className="w-4 h-4"/>} title="Coupure" value={snap?.shift_time_ms!=null?fmt(snap.shift_time_ms,0)+' ms':'—'}/>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">{ratios.slice(0,count).map((value,index)=><span key={index} className="rounded-md bg-zinc-800 px-3 py-2 text-sm"><span className="text-zinc-500">{index+1}{index===0?'ʳᵉ':'ᵉ'}</span> <b className="font-mono text-sky-300">{fmt(value)}</b></span>)}</div>
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold mb-2">Caractéristiques moteur enregistrées</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Puissance" value={snap?.power_kw!=null?fmt(snap.power_kw,1)+' kW':'—'}/>
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Couple" value={snap?.torque_nm!=null?fmt(snap.torque_nm,1)+' Nm':'—'}/>
+                <Metric icon={<Activity className="w-4 h-4"/>} title="Rupteur ECU" value={snap?.max_ecu_rpm!=null?fmt(snap.max_ecu_rpm,0)+' tr/min':'—'}/>
+                <Metric icon={<Gauge className="w-4 h-4"/>} title="Poids" value={snap?.mass_kg!=null?fmt(snap.mass_kg,0)+' kg':'—'}/>
+              </div>
+            </div>
+            {snap?.torque_curve?.length ? <div><h4 className="text-sm font-semibold mb-2">Courbe de couple</h4><div className="flex flex-wrap gap-2">{snap.torque_curve.map((point,index)=><span key={index} className="rounded-md bg-zinc-800 px-2 py-1 text-xs font-mono">{fmt(point.rpm,0)} tr/min · {fmt(point.nm,1)} Nm</span>)}</div></div>:null}
+            {snap?.power_curve?.length ? <div><h4 className="text-sm font-semibold mb-2">Courbe de puissance</h4><div className="flex flex-wrap gap-2">{snap.power_curve.map((point,index)=><span key={index} className="rounded-md bg-zinc-800 px-2 py-1 text-xs font-mono">{fmt(point.rpm,0)} tr/min · {fmt(point.kw,1)} kW</span>)}</div></div>:null}
+            {!snap && <p className="text-xs text-amber-400">Cet ancien run ne possède pas d’instantané moteur détaillé.</p>}
+          </div>}
+        </div>;
+      })()}<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
   </div>;
 }
 function Metric({icon,title,value}:{icon:ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
