@@ -171,14 +171,14 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Capture 1 : lecture de chaque chiffre dans une petite zone connue.
       // Pour la configuration minimale (4 rapports), le lancement est à gauche,
       // puis les trois colonnes de passages sont réparties sur le panneau.
-      const shiftXs = [0.318, 0.453, 0.589];
+      const shiftXs = [0.345, 0.502, 0.660];
       const readNumber = (x: number, y: number, width = 0.105) =>
         cropAndRead(worker!, screens[0]!.file, x, y, width, 0.022);
       const statsRows = await Promise.all([
-        readNumber(0.18, 0.365, 0.105), // régime de lancement
-        ...shiftXs.map(x => readNumber(x, 0.317)), // temps de passage
-        ...shiftXs.map(x => readNumber(x, 0.342)), // vitesse
-        ...shiftXs.map(x => readNumber(x, 0.367)), // régime après passage
+        readNumber(0.205, 0.416, 0.13), // régime de lancement
+        ...shiftXs.map(x => readNumber(x, 0.368, 0.10)), // temps de passage
+        ...shiftXs.map(x => readNumber(x, 0.397, 0.10)), // vitesse
+        ...shiftXs.map(x => readNumber(x, 0.426, 0.10)), // régime après passage
       ]);
       const stats = parseStats(statsRows, gearsCount);
 
@@ -187,9 +187,9 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       setMessage('Lecture des résultats du mile…');
       // Valeurs alignées dans la colonne centrale, une petite bande par ligne.
       // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
-      const rowY = [0.281, 0.338, 0.394, 0.450, 0.506, 0.563, 0.619, 0.676];
+      const rowY = [0.326, 0.394, 0.458, 0.523, 0.587, 0.654, 0.718, 0.783];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.020, 0.155, 0.040)
+        cropAndRead(worker!, screens[1]!.file, 0.505, y - 0.022, 0.105, 0.044)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
