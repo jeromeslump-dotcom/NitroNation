@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createWorker } from 'tesseract.js';
-import { ClipboardPaste, ImagePlus, ScanText, X } from 'lucide-react';
+import { ImagePlus, ScanText, X } from 'lucide-react';
 
 type Screen = { file: File; preview: string; text: string };
 export type OcrMetrics = {
