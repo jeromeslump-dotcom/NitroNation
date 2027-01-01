@@ -221,7 +221,6 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
             {snap?.power_curve?.length ? <div><h4 className="text-sm font-semibold mb-2">Courbe de puissance</h4><div className="flex flex-wrap gap-2">{snap.power_curve.map((point,index)=><span key={index} className="rounded-md bg-zinc-800 px-2 py-1 text-xs font-mono">{fmt(point.rpm,0)} tr/min · {fmt(point.kw,1)} kW</span>)}</div></div>:null}
             {!snap && <p className="text-xs text-amber-400">Cet ancien run ne possède pas d’instantané moteur détaillé.</p>}
           </div>}
-    </>}
         </div>;
       })()}<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
   </div>;
