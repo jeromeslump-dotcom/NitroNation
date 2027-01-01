@@ -64,7 +64,7 @@ function parseStats(texts: string[], gearsCount: number): OcrMetrics {
     time_s: times[index] ?? 0,
     speed_kmh: speeds[index] ?? 0,
     rpm: rpms[index + 1] ?? 0,
-  })).filter(point => point.time_s > 0 && point.speed_kmh > 0 && point.rpm > 0);
+  }));
   return { launchRpm: rpms[0], shifts };
 }
 
