@@ -69,19 +69,51 @@ function parseStats(texts: string[], gearsCount: number): OcrMetrics {
   return { launchRpm, shifts };
 }
 
+function numericCandidates(raw: string): number[] {
+  const cleaned = raw.trim().replace(/[^0-9.,]/g, '');
+  if (!cleaned) return [];
+  const candidates: number[] = [];
+  if (/[.,]/.test(cleaned)) {
+    const direct = Number(cleaned.replace(',', '.'));
+    if (Number.isFinite(direct)) candidates.push(direct);
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  if (!digits) return candidates;
+  const directDigits = Number(digits);
+  if (Number.isFinite(directDigits)) candidates.push(directDigits);
+  // Le jeu affiche généralement trois décimales. L'OCR supprime parfois
+  // le séparateur : on teste les placements possibles au lieu de deviner.
+  for (let decimals = 1; decimals <= 3; decimals++) {
+    if (digits.length > decimals) {
+      const value = Number(digits.slice(0, -decimals) + '.' + digits.slice(-decimals));
+      if (Number.isFinite(value)) candidates.push(value);
+    }
+  }
+  return [...new Set(candidates)];
+}
+
+function parseMetric(raw: string, min: number, max: number): number | undefined {
+  const candidates = numericCandidates(raw).filter(value => value >= min && value <= max);
+  if (!candidates.length) return undefined;
+  // Priorité au format trois décimales lorsque le séparateur a été perdu.
+  const digits = raw.replace(/\D/g, '');
+  if (!/[.,]/.test(raw) && digits.length >= 4) {
+    const threeDecimals = Number(digits.slice(0, -3) + '.' + digits.slice(-3));
+    if (threeDecimals >= min && threeDecimals <= max) return Number(threeDecimals.toFixed(3));
+  }
+  return Number(candidates[0].toFixed(3));
+}
+
 function parseResultRows(rows: string[]): OcrMetrics {
-  // Les huit lignes de l'écran sont lues séparément. La ligne 2 (réaction)
-  // est volontairement ignorée car le jeu affiche toujours --/--.
-  const values = rows.map(numberTokens);
-  const first = (index: number) => values[index]?.find(value => value > 0 && value < (index === 4 ? 500 : 1000));
+  // Ligne 2 = temps de réaction (--/--), volontairement ignorée.
   return {
-    finalTime: first(0),
-    zeroTo100: first(2),
-    zeroTo160: first(3),
-    vmax: first(4),
-    sixtyFt: first(5),
-    quarterMile: first(6),
-    halfMile: first(7),
+    finalTime: parseMetric(rows[0] ?? '', 10, 60),
+    zeroTo100: parseMetric(rows[2] ?? '', 1, 20),
+    zeroTo160: parseMetric(rows[3] ?? '', 2, 30),
+    vmax: parseMetric(rows[4] ?? '', 100, 500),
+    sixtyFt: parseMetric(rows[5] ?? '', 0.5, 10),
+    quarterMile: parseMetric(rows[6] ?? '', 5, 30),
+    halfMile: parseMetric(rows[7] ?? '', 8, 45),
   };
 }
 
@@ -161,7 +193,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         }
       });
       await worker.setParameters({
-        tessedit_pageseg_mode: '8',
+        tessedit_pageseg_mode: '7',
         tessedit_char_whitelist: '0123456789.,',
       });
 
@@ -189,7 +221,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
       const rowY = [0.326, 0.394, 0.458, 0.523, 0.587, 0.654, 0.718, 0.783];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.505, y - 0.022, 0.105, 0.044)
+        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.025, 0.30, 0.050)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
