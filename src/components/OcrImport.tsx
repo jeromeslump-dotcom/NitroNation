@@ -3,13 +3,94 @@ import { createWorker } from 'tesseract.js';
 import { ClipboardPaste, ImagePlus, ScanText, X } from 'lucide-react';
 
 type Screen = { file: File; preview: string; text: string };
+export type OcrMetrics = {
+  finalTime?: number;
+  zeroTo100?: number;
+  zeroTo160?: number;
+  vmax?: number;
+  sixtyFt?: number;
+  quarterMile?: number;
+  halfMile?: number;
+  launchRpm?: number;
+  shifts?: { time_s: number; speed_kmh: number; rpm: number }[];
+};
 
-export default function OcrImport() {
+type Props = {
+  gearsCount: number;
+  onExtract: (values: OcrMetrics) => void;
+};
+
+const numberTokens = (text: string) =>
+  (text.match(/\d+(?:[.,]\d+)?/g) ?? [])
+    .map(value => Number(value.replace(',', '.')))
+    .filter(value => Number.isFinite(value));
+
+async function cropAndRead(
+  worker: Awaited<ReturnType<typeof createWorker>>,
+  file: File,
+  x: number, y: number, width: number, height: number,
+) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  const scale = 3;
+  canvas.width = Math.round(width * bitmap.width * scale);
+  canvas.height = Math.round(height * bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Impossible de préparer la capture.');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, x * bitmap.width, y * bitmap.height, width * bitmap.width, height * bitmap.height, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const gray = image.data[i] * 0.299 + image.data[i + 1] * 0.587 + image.data[i + 2] * 0.114;
+    const contrast = Math.max(0, Math.min(255, (gray - 105) * 1.55 + 128));
+    image.data[i] = contrast;
+    image.data[i + 1] = contrast;
+    image.data[i + 2] = contrast;
+  }
+  ctx.putImageData(image, 0, 0);
+  const result = await worker.recognize(canvas);
+  return result.data.text.trim();
+}
+
+function parseStats(texts: string[], gearsCount: number): OcrMetrics {
+  const [timeText = '', speedText = '', rpmText = ''] = texts;
+  const times = numberTokens(timeText);
+  const speeds = numberTokens(speedText);
+  const rpms = numberTokens(rpmText);
+  const count = Math.max(3, Math.min(8, gearsCount - 1));
+  const shifts = Array.from({ length: count }, (_, index) => ({
+    time_s: times[index] ?? 0,
+    speed_kmh: speeds[index] ?? 0,
+    rpm: rpms[index + 1] ?? 0,
+  })).filter(point => point.time_s > 0 && point.speed_kmh > 0 && point.rpm > 0);
+  return { launchRpm: rpms[0], shifts };
+}
+
+function parseResultRows(rows: string[]): OcrMetrics {
+  // Les huit lignes de l'écran sont lues séparément. La ligne 2 (réaction)
+  // est volontairement ignorée car le jeu affiche toujours --/--.
+  const values = rows.map(numberTokens);
+  const first = (index: number) => values[index]?.[0];
+  return {
+    finalTime: first(0),
+    zeroTo100: first(2),
+    zeroTo160: first(3),
+    vmax: first(4),
+    sixtyFt: first(5),
+    quarterMile: first(6),
+    halfMile: first(7),
+  };
+}
+
+export default function OcrImport({ gearsCount, onExtract }: Props) {
   const [screens, setScreens] = useState<(Screen | null)[]>([null, null]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState('');
   const [combinedText, setCombinedText] = useState('');
+  const [previewValues, setPreviewValues] = useState<OcrMetrics | null>(null);
   const inputRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   useEffect(() => {
@@ -28,6 +109,7 @@ export default function OcrImport() {
         return next;
       });
       setCombinedText('');
+      setPreviewValues(null);
       setMessage('Capture collée. Tu peux ajouter la deuxième image.');
     };
     window.addEventListener('paste', onPaste);
@@ -44,6 +126,7 @@ export default function OcrImport() {
       return next;
     });
     setCombinedText('');
+    setPreviewValues(null);
     setMessage('');
   }
 
@@ -55,34 +138,62 @@ export default function OcrImport() {
       return next;
     });
     setCombinedText('');
+    setPreviewValues(null);
   }
 
   async function recognize() {
-    const selected = screens.filter((screen): screen is Screen => screen !== null);
-    if (!selected.length || busy) return;
+    if (!screens[0] || !screens[1] || busy) {
+      setMessage('Ajoute les deux captures dans l’ordre : 1) STATS VITESSES, 2) VOTRE RÉSULTAT.');
+      return;
+    }
     setBusy(true);
     setProgress(0);
     setMessage('Chargement du moteur OCR gratuit…');
     setCombinedText('');
+    setPreviewValues(null);
     let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
     try {
       worker = await createWorker('eng', 1, {
         logger: event => {
           if (event.status === 'recognizing text') setProgress(Math.round(event.progress * 100));
-          if (event.status === 'loading language traineddata') setMessage('Téléchargement du modèle de reconnaissance (une seule fois en cache)…');
+          if (event.status === 'loading language traineddata') setMessage('Téléchargement du modèle de reconnaissance (mis en cache)…');
         }
       });
-      const results: string[] = [];
-      for (let index = 0; index < selected.length; index += 1) {
-        setMessage(`Lecture de la capture ${index + 1}/${selected.length}…`);
-        const result = await worker.recognize(selected[index].file);
-        results.push(`CAPTURE ${index + 1}\n${result.data.text.trim()}`);
-        setScreens(current => current.map(screen => screen?.file === selected[index].file
-          ? { ...screen, text: result.data.text.trim() }
-          : screen));
-      }
-      setCombinedText(results.join('\n\n'));
-      setMessage('Lecture terminée. Vérifie le texte reconnu : les valeurs ne sont pas encore enregistrées.');
+      await worker.setParameters({
+        tessedit_pageseg_mode: '7',
+        tessedit_char_whitelist: '0123456789.,-/',
+      });
+
+      // Capture 1 : les trois bandes horizontales contiennent, de gauche à droite,
+      // les temps, les vitesses, puis le régime de lancement et les régimes de passage.
+      setMessage('Lecture des statistiques de vitesse…');
+      const statsRows = await Promise.all([
+        cropAndRead(worker, screens[0].file, 0.34, 0.365, 0.48, 0.045),
+        cropAndRead(worker, screens[0].file, 0.34, 0.395, 0.48, 0.045),
+        cropAndRead(worker, screens[0].file, 0.19, 0.425, 0.61, 0.045),
+      ]);
+      const stats = parseStats(statsRows, gearsCount);
+
+      // Capture 2 : les huit lignes sont lues dans leur colonne de valeurs.
+      // Le temps de réaction (index 1) est toujours --/-- et n'est pas importé.
+      setMessage('Lecture des résultats du mile…');
+      const rowY = [0.302, 0.371, 0.438, 0.506, 0.574, 0.642, 0.710, 0.778];
+      const resultRows = await Promise.all(rowY.map(y =>
+        cropAndRead(worker!, screens[1]!.file, 0.46, y - 0.028, 0.16, 0.055)
+      ));
+      const result = parseResultRows(resultRows);
+      const extracted = { ...result, ...stats };
+      setPreviewValues(extracted);
+      onExtract(extracted);
+      const allText = [
+        'CAPTURE 1 — STATS VITESSES',
+        ...statsRows,
+        'CAPTURE 2 — VOTRE RÉSULTAT',
+        ...resultRows.map((row, index) => index === 1 ? '[Temps de réaction ignoré : --/--]' : row),
+      ].join('\n');
+      setCombinedText(allText);
+      setMessage('Extraction terminée : les champs détectés ont été préremplis. Vérifie chaque valeur avant Enregistrer le run.');
+      setProgress(100);
     } catch (error) {
       setMessage(error instanceof Error ? `Erreur OCR : ${error.message}` : 'La reconnaissance a échoué.');
     } finally {
@@ -95,26 +206,32 @@ export default function OcrImport() {
     <div className="flex items-center gap-3">
       <div className="rounded-lg bg-sky-500/15 p-2 text-sky-300"><ScanText className="h-5 w-5" /></div>
       <div><h2 className="font-semibold text-lg">Import des résultats par OCR</h2>
-        <p className="text-xs text-zinc-400">Deux captures · reconnaissance gratuite dans ton navigateur</p></div>
+        <p className="text-xs text-zinc-400">Deux captures · lecture ciblée et gratuite dans ton navigateur</p></div>
     </div>
-    <p className="text-sm text-zinc-300">Colle une capture avec <b>Ctrl + V</b> ou sélectionne une image dans chaque emplacement. Les images restent dans ton navigateur ; seul le modèle OCR est téléchargé depuis Internet.</p>
+    <p className="text-sm text-zinc-300">Ajoute dans l’ordre : Capture 1 « STATS VITESSES », puis Capture 2 « VOTRE RÉSULTAT ». Colle avec Ctrl + V ou sélectionne les images. Les images restent dans ton navigateur.</p>
     <div className="grid gap-3 md:grid-cols-2">
       {screens.map((screen, index) => <div key={index} className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 space-y-2">
-        <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1}</span>
+        <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1} — {index === 0 ? 'Stats vitesses' : 'Votre résultat'}</span>
           {screen && <button type="button" onClick={() => removeScreen(index)} className="text-zinc-500 hover:text-red-400" aria-label={`Retirer la capture ${index + 1}`}><X className="h-4 w-4" /></button>}
         </div>
         {screen ? <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="max-h-56 w-full rounded-md object-contain bg-black" />
           : <button type="button" onClick={() => inputRefs[index].current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-zinc-700 text-sm text-zinc-400 hover:border-sky-500 hover:text-white"><ImagePlus className="h-6 w-6" />Coller ou choisir une image</button>}
         <input ref={inputRefs[index]} type="file" accept="image/*" className="hidden" onChange={event => addFile(index, event.target.files?.[0])} />
-        {screen?.text && <p className="text-xs text-emerald-300">Texte reconnu pour cette capture.</p>}
+        {screen?.text && <p className="text-xs text-emerald-300">Capture prête.</p>}
       </div>)}
     </div>
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" onClick={recognize} disabled={busy || !screens.some(Boolean)} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50">{busy ? `Reconnaissance… ${progress}%` : 'Reconnaître les captures'}</button>
+      <button type="button" onClick={recognize} disabled={busy || !screens.some(Boolean)} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50">{busy ? `Reconnaissance… ${progress}%` : 'Reconnaître et préremplir le run'}</button>
       {busy && <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-sky-400 transition-all" style={{ width: `${progress}%` }} /></div>}
     </div>
     {message && <p className="text-xs text-zinc-300" role="status">{message}</p>}
-    {combinedText && <label className="block space-y-2 text-xs text-zinc-400">Texte brut reconnu — contrôle OCR
+    {previewValues && <div className="rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+      <p className="font-semibold mb-2">Valeurs extraites — à vérifier</p>
+      <p>Temps : {previewValues.finalTime ?? '—'} s · Vmax : {previewValues.vmax ?? '—'} km/h · 0–100 : {previewValues.zeroTo100 ?? '—'} s · 0–160 : {previewValues.zeroTo160 ?? '—'} s</p>
+      <p>60 ft : {previewValues.sixtyFt ?? '—'} s · 1/4 mile : {previewValues.quarterMile ?? '—'} s · 1/2 mile : {previewValues.halfMile ?? '—'} s</p>
+      <p>Lancement : {previewValues.launchRpm ?? '—'} tr/min · Passages détectés : {previewValues.shifts?.length ?? 0}/{Math.max(0, gearsCount - 1)}</p>
+    </div>}
+    {combinedText && <label className="block space-y-2 text-xs text-zinc-400">Contrôle des zones OCR
       <textarea readOnly value={combinedText} rows={10} className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs text-zinc-200" />
     </label>}
   </section>;
