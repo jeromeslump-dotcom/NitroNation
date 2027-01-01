@@ -7,7 +7,7 @@ const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 te
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
-  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]); const [runView,setRunView]=useState<'form'|'ocr'>('form');
+  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]); const [runView,setRunView]=useState<'form'|'paste'>('form');
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
   useEffect(()=>{
@@ -22,7 +22,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     if(values.launchRpm!=null)setLaunchRpm(String(Math.round(values.launchRpm)));
     if(values.shifts?.length)setShifts(current=>current.map((point,index)=>{const found=values.shifts?.[index];return found?{...point,time_s:found.time_s,speed_kmh:found.speed_kmh,rpm:Math.round(found.rpm)}:point;}));
     setPerformanceMetrics({zero_to_100_s:values.zeroTo100??null,zero_to_160_s:values.zeroTo160??null,sixty_ft_s:values.sixtyFt??null,quarter_mile_s:values.quarterMile??null,half_mile_s:values.halfMile??null});
-    setNotice('OCR : champs reconnus préremplis. Vérifie les valeurs, complète le régime d’arrivée et le comportement au départ avant d’enregistrer.');
+    setNotice('Les tableaux ont prérempli les champs. Ajoute le régime à l’arrivée et le comportement au départ, puis vérifie avant d’enregistrer.');
     setRunView('form');
   }
   async function deleteRun(run: Run) {
@@ -163,9 +163,9 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   return <div className="space-y-6">
     <div className="flex gap-2 rounded-xl border border-zinc-800 bg-zinc-900 p-2">
       <button type="button" onClick={()=>setRunView("form")} className={"rounded-lg px-4 py-2 text-sm font-semibold "+(runView==="form"?"bg-orange-500 text-zinc-950":"text-zinc-300 hover:bg-zinc-800")}>Nouveau run</button>
-      <button type="button" onClick={()=>setRunView("ocr")} className={"rounded-lg px-4 py-2 text-sm font-semibold "+(runView==="ocr"?"bg-sky-500 text-zinc-950":"text-zinc-300 hover:bg-zinc-800")}>OCR IMAGE</button>
+      <button type="button" onClick={()=>setRunView("paste")} className={"rounded-lg px-4 py-2 text-sm font-semibold "+(runView==="paste"?"bg-sky-500 text-zinc-950":"text-zinc-300 hover:bg-zinc-800")}>Coller les tableaux</button>
     </div>
-    {runView==="ocr" ? <OcrImport gearsCount={car?.gears_count ?? 4} onExtract={applyOcr} /> : <>
+    {runView==="paste" ? <OcrImport gearsCount={car?.gears_count ?? 4} onExtract={applyOcr} /> : <>
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
       <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel(nextRunLabel);setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts(Array.from({length:Math.max(0,(car?.gears_count??1)-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
       {!car&&<p className="text-sm text-amber-400">Choisis ou crée d’abord une voiture dans Réglages.</p>}
