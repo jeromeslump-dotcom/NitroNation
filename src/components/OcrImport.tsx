@@ -55,24 +55,25 @@ async function cropAndRead(
 }
 
 function parseStats(texts: string[], gearsCount: number): OcrMetrics {
-  const [timeText = '', speedText = '', rpmText = ''] = texts;
-  const times = numberTokens(timeText);
-  const speeds = numberTokens(speedText);
-  const rpms = numberTokens(rpmText);
+  const values = texts.map(text => numberTokens(text));
+  const launchRpm = values[0]?.[0];
+  const times = values.slice(1, 1 + Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
+  const speeds = values.slice(1 + Math.max(0, gearsCount - 1), 1 + 2 * Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
+  const rpms = values.slice(1 + 2 * Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
   const count = Math.max(3, Math.min(8, gearsCount - 1));
   const shifts = Array.from({ length: count }, (_, index) => ({
     time_s: times[index] ?? 0,
     speed_kmh: speeds[index] ?? 0,
-    rpm: rpms[index + 1] ?? 0,
+    rpm: rpms[index] ?? 0,
   }));
-  return { launchRpm: rpms[0], shifts };
+  return { launchRpm, shifts };
 }
 
 function parseResultRows(rows: string[]): OcrMetrics {
   // Les huit lignes de l'écran sont lues séparément. La ligne 2 (réaction)
   // est volontairement ignorée car le jeu affiche toujours --/--.
   const values = rows.map(numberTokens);
-  const first = (index: number) => values[index]?.[0];
+  const first = (index: number) => values[index]?.find(value => value > 0 && value < (index === 4 ? 500 : 1000));
   return {
     finalTime: first(0),
     zeroTo100: first(2),
@@ -167,19 +168,28 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Capture 1 : les trois bandes horizontales contiennent, de gauche à droite,
       // les temps, les vitesses, puis le régime de lancement et les régimes de passage.
       setMessage('Lecture des statistiques de vitesse…');
+      // Capture 1 : lecture de chaque chiffre dans une petite zone connue.
+      // Pour la configuration minimale (4 rapports), le lancement est à gauche,
+      // puis les trois colonnes de passages sont réparties sur le panneau.
+      const shiftXs = [0.318, 0.453, 0.589];
+      const readNumber = (x: number, y: number, width = 0.075) =>
+        cropAndRead(worker!, screens[0]!.file, x, y, width, 0.035);
       const statsRows = await Promise.all([
-        cropAndRead(worker, screens[0].file, 0.34, 0.390, 0.48, 0.045),
-        cropAndRead(worker, screens[0].file, 0.34, 0.420, 0.48, 0.045),
-        cropAndRead(worker, screens[0].file, 0.19, 0.450, 0.61, 0.045),
+        readNumber(0.18, 0.354, 0.12), // régime de lancement
+        ...shiftXs.map(x => readNumber(x, 0.315)), // temps de passage
+        ...shiftXs.map(x => readNumber(x, 0.341)), // vitesse
+        ...shiftXs.map(x => readNumber(x, 0.365)), // régime après passage
       ]);
       const stats = parseStats(statsRows, gearsCount);
 
       // Capture 2 : les huit lignes sont lues dans leur colonne de valeurs.
       // Le temps de réaction (index 1) est toujours --/-- et n'est pas importé.
       setMessage('Lecture des résultats du mile…');
-      const rowY = [0.337, 0.406, 0.473, 0.540, 0.608, 0.674, 0.742, 0.810];
+      // Valeurs alignées dans la colonne centrale, une petite bande par ligne.
+      // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
+      const rowY = [0.281, 0.338, 0.394, 0.450, 0.506, 0.563, 0.619, 0.676];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.46, y - 0.028, 0.16, 0.055)
+        cropAndRead(worker!, screens[1]!.file, 0.435, y - 0.018, 0.105, 0.036)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
