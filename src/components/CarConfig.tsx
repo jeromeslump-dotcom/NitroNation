@@ -150,9 +150,12 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
           <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-300">{categoryLabel} · Classe {car.class_code || '—'}</span>
         </div>
         <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
-          <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-[radial-gradient(ellipse_at_center,_#52525b_0%,_#27272a_48%,_#09090b_100%)] p-3">
+          <div className="relative flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-3">
             {carImageUrl
-              ? <img src={carImageUrl} alt={`Vue de ${car.name}`} onError={() => setCarImageIndex(i => i + 1)} className="max-h-[270px] w-full object-contain"/>
+              ? <>
+                  <img src={carImageUrl} alt={`Vue de ${car.name}`} onError={() => setCarImageIndex(i => i + 1)} className="max-h-[270px] w-full object-contain"/>
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_38%,rgba(9,9,11,0.35)_68%,#09090b_100%)]"/>
+                </>
               : <div className="py-12 text-center text-sm text-zinc-600"><CarFront className="mx-auto mb-2 h-12 w-12"/><p>Image du véhicule non disponible</p></div>}
           </div>
           <div className="flex min-w-0 flex-col justify-center gap-4">
