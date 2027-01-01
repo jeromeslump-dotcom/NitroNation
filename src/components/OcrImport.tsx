@@ -168,16 +168,16 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // les temps, les vitesses, puis le régime de lancement et les régimes de passage.
       setMessage('Lecture des statistiques de vitesse…');
       const statsRows = await Promise.all([
-        cropAndRead(worker, screens[0].file, 0.34, 0.365, 0.48, 0.045),
-        cropAndRead(worker, screens[0].file, 0.34, 0.395, 0.48, 0.045),
-        cropAndRead(worker, screens[0].file, 0.19, 0.425, 0.61, 0.045),
+        cropAndRead(worker, screens[0].file, 0.34, 0.390, 0.48, 0.045),
+        cropAndRead(worker, screens[0].file, 0.34, 0.420, 0.48, 0.045),
+        cropAndRead(worker, screens[0].file, 0.19, 0.450, 0.61, 0.045),
       ]);
       const stats = parseStats(statsRows, gearsCount);
 
       // Capture 2 : les huit lignes sont lues dans leur colonne de valeurs.
       // Le temps de réaction (index 1) est toujours --/-- et n'est pas importé.
       setMessage('Lecture des résultats du mile…');
-      const rowY = [0.302, 0.371, 0.438, 0.506, 0.574, 0.642, 0.710, 0.778];
+      const rowY = [0.337, 0.406, 0.473, 0.540, 0.608, 0.674, 0.742, 0.810];
       const resultRows = await Promise.all(rowY.map(y =>
         cropAndRead(worker!, screens[1]!.file, 0.46, y - 0.028, 0.16, 0.055)
       ));
