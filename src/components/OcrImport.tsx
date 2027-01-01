@@ -55,16 +55,15 @@ async function cropAndRead(
 }
 
 function parseStats(texts: string[], gearsCount: number): OcrMetrics {
-  const values = texts.map(text => numberTokens(text));
-  const launchRpm = values[0]?.[0];
-  const times = values.slice(1, 1 + Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
-  const speeds = values.slice(1 + Math.max(0, gearsCount - 1), 1 + 2 * Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
-  const rpms = values.slice(1 + 2 * Math.max(0, gearsCount - 1)).map(row => row[0] ?? 0);
   const count = Math.max(3, Math.min(8, gearsCount - 1));
+  const launchRpm = parseMetric(texts[0] ?? '', 1000, 15000);
+  const timeRows = texts.slice(1, 1 + count);
+  const speedRows = texts.slice(1 + count, 1 + count * 2);
+  const rpmRows = texts.slice(1 + count * 2, 1 + count * 3);
   const shifts = Array.from({ length: count }, (_, index) => ({
-    time_s: times[index] ?? 0,
-    speed_kmh: speeds[index] ?? 0,
-    rpm: rpms[index] ?? 0,
+    time_s: parseMetric(timeRows[index] ?? '', 1, 60) ?? 0,
+    speed_kmh: parseMetric(speedRows[index] ?? '', 30, 500) ?? 0,
+    rpm: parseMetric(rpmRows[index] ?? '', 1000, 15000) ?? 0,
   }));
   return { launchRpm, shifts };
 }
@@ -99,9 +98,9 @@ function parseMetric(raw: string, min: number, max: number): number | undefined 
   const digits = raw.replace(/\D/g, '');
   if (!/[.,]/.test(raw) && digits.length >= 4) {
     const threeDecimals = Number(digits.slice(0, -3) + '.' + digits.slice(-3));
-    if (threeDecimals >= min && threeDecimals <= max) return Number(threeDecimals.toFixed(3));
+    if (threeDecimals >= min && threeDecimals <= max) return Math.floor(threeDecimals * 1000) / 1000;
   }
-  return Number(candidates[0].toFixed(3));
+  return Math.floor(candidates[0] * 1000) / 1000;
 }
 
 function parseResultRows(rows: string[]): OcrMetrics {
