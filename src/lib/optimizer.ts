@@ -55,16 +55,26 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const targetRf=oldRf*measuredVmax/targetVmax;
   // La plage de régime définit une plage de RF admissibles à la vitesse d'arrivée observée.
   // RF plus faible = régime plus faible ; RF plus élevé = régime plus élevé.
-  let rpmMinRf:number|null=null, rpmMaxRf:number|null=null, proposedRf=targetRf;
-  let rpmConflict=false;
+  let rpmMinRf:number|null=null, rpmMaxRf:number|null=null;
+  let proposedRf=Math.min(5,Math.max(1,targetRf));
+  let rpmConflict=targetRf<1||targetRf>5;
   if(arrivalRpm){
     rpmMinRf=oldRf*min/arrivalRpm;
     rpmMaxRf=oldRf*max/arrivalRpm;
-    proposedRf=Math.min(rpmMaxRf,Math.max(rpmMinRf,targetRf));
-    rpmConflict=targetRf<rpmMinRf||targetRf>rpmMaxRf;
+    // Intersection entre la plage de régime et les limites physiques du jeu.
+    const legalMin=Math.max(1,rpmMinRf);
+    const legalMax=Math.min(5,rpmMaxRf);
+    if(legalMin<=legalMax){
+      proposedRf=Math.min(legalMax,Math.max(legalMin,targetRf));
+      rpmConflict=rpmConflict||targetRf<legalMin||targetRf>legalMax;
+    }else{
+      // Si les contraintes sont incompatibles entre elles, choisir la limite de jeu
+      // la plus proche de la plage de régime, sans produire de RF invalide.
+      proposedRf=rpmMaxRf<1?1:5;
+      rpmConflict=true;
+    }
   }
-  const rf=proposedRf;
-  if(rf<1||rf>5)throw new Error(`La combinaison Vmax/régime demanderait un RF de ${rf.toFixed(3).replace('.',',')}, hors limites du jeu (1 à 5). Ajuste la Vmax cible ou vérifie la plage de régime.`);
+  const rf=round3(Math.min(5,Math.max(1,proposedRf)));
   if(ratios.some(v=>v<0.4||v>5))throw new Error('Un rapport RB enregistré sort des limites du jeu (0,4 à 5).');
 
   // On garde exactement les RB du run : seul le RF est modifié pour isoler son effet.
@@ -137,12 +147,12 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const notes=[
     `Run de référence : ${latest.label||'dernier run'} — ${num(latest.final_time_s).toFixed(3).replace('.',',')} s, ${measuredVmax.toFixed(1).replace('.',',')} km/h et ${arrivalRpm?Math.round(arrivalRpm).toLocaleString('fr-FR')+' tr/min':'régime d’arrivée non renseigné'}.`,
     `Comportement au départ du run de référence : ${latest.launch_feedback??'non renseigné'}${valid(num(latest.launch_rpm))?` à ${Math.round(num(latest.launch_rpm)).toLocaleString('fr-FR')} tr/min`:''}. Le départ n'est pas un critère d'exclusion.`,
-    `Candidat Vmax : RF ${targetRf.toFixed(3).replace('.',',')} pour viser ${targetVmax.toFixed(1).replace('.',',')} km/h.`,
+    `Candidat Vmax : RF ${targetRf.toFixed(3).replace('.',',')} pour viser ${targetVmax.toFixed(1).replace('.',',')} km/h. Limites du jeu : RF 1,000 à 5,000.`,
     arrivalRpm
       ? `Contrainte régime : RF admissible de ${(rpmMinRf as number).toFixed(3).replace('.',',')} à ${(rpmMaxRf as number).toFixed(3).replace('.',',')} pour rester entre ${Math.round(min)} et ${Math.round(max)} tr/min à l’arrivée.`
       : 'Aucun régime d’arrivée enregistré : seule la contrainte de Vmax peut être utilisée pour ce calcul.',
     rpmConflict
-      ? `Conflit détecté : le RF demandé par la Vmax sortirait de la plage de régime. Le RF proposé (${rf.toFixed(3).replace('.',',')}) est ramené à la limite compatible avec le régime ; la Vmax cible ne pourra donc pas être garantie.`
+      ? `Conflit détecté : le RF demandé par la Vmax ou par le régime sort des contraintes admissibles. Le RF proposé (${rf.toFixed(3).replace('.',',')}) respecte les limites du jeu (1 à 5) et, lorsque possible, la plage de régime ; la Vmax cible ne pourra donc pas être garantie.`
       : 'Les deux objectifs sont compatibles : le RF proposé respecte la cible Vmax estimée et la plage de régime à l’arrivée.',
     `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
     'Les rapports RB sont conservés à l’identique : seul le RF change pour isoler son effet pendant le prochain essai.',
