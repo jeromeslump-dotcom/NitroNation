@@ -38,7 +38,7 @@ function parsePerformance(text:string):Partial<OcrMetrics> {
 
   // Format « Copier en tant que texte » : d'abord tous les libellés,
   // puis l'en-tête VOTRE RESULTAT, puis les valeurs de cette colonne.
-  const normalized=text.replace(/\\r/g,'').replace(/\\\\r?\\\\n/g,'\\n').replace(/\\\\t/g,'\\t');
+  const normalized=text.replace(/\r/g,'').replace(/\\r?\\n/g,'\n').replace(/\\t/g,'\t');
   const lines=normalized.split(/\\n/).map(line=>line.trim()).filter(Boolean);
   const headerIndex=lines.findIndex(line=>cleanLabel(line).includes('votre resultat'));
   if(headerIndex<0) return out;
