@@ -9,17 +9,22 @@ export type OcrMetrics = {
 type Props = { gearsCount:number; onExtract:(values:OcrMetrics)=>void };
 const field = "w-full min-h-40 rounded-lg border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none focus:ring-2 focus:ring-sky-500";
 const num = (s:string) => { const m=s.replace(/,/g,'.').match(/\d+(?:\.\d+)?/); return m ? Number(m[0]) : undefined; };
-function rowsOf(text:string):string[][] {
-  return text.trim().split(/\r?\n/).map(line => {
+function rowsOf(input:string):string[][] {
+  // Certains presse-papiers renvoient les séparateurs sous forme littérale (« \\n », « \\t »).
+  const text=input.replace(/\\r?\\n/g,'\n').replace(/\\t/g,'\t').replace(/\r/g,'');
+  return text.trim().split(/\n/).map(line => {
     if(line.includes('|')) return line.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(x=>x.trim());
     return line.split('\t').map(x=>x.trim());
   }).filter(row=>row.some(Boolean) && !row.every(x=>/^:?-{2,}:?$/.test(x)));
 }
+const cleanLabel = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 function parsePerformance(text:string):Partial<OcrMetrics> {
   const rows=rowsOf(text), out:Partial<OcrMetrics>={};
   for(const row of rows) {
-    const label=(row[0]??'').toLowerCase().replace(/\s+/g,' ');
-    const value=num(row[1]??''); if(value===undefined) continue;
+    const label=cleanLabel(row[0]??'');
+    // La première colonne après le libellé est « VOTRE RESULTAT ».
+    const valueCell=row.slice(1).find(cell=>/\d/.test(cell) && !/^--/.test(cell.trim()));
+    const value=num(valueCell??''); if(value===undefined) continue;
     if(label.includes('temps final')) out.finalTime=value;
     else if(label.includes('0-100')||label.includes('0–100')) out.zeroTo100=value;
     else if(label.includes('0-160')||label.includes('0–160')) out.zeroTo160=value;
@@ -60,9 +65,9 @@ export default function OcrImport({gearsCount,onExtract}:Props) {
       if(table) {
         const text=Array.from(table.querySelectorAll('tr')).map(row =>
           Array.from(row.querySelectorAll('th,td')).map(cell =>
-            (cell.textContent??'').replace(/\\s+/g,' ').trim()
-          ).join('\\t')
-        ).join('\\n');
+            (cell.textContent??'').replace(/\s+/g,' ').trim()
+          ).join('\t')
+        ).join('\n');
         setter(text);
         setMessage('Tableau HTML collé et converti. Tu peux maintenant coller le second tableau.');
       } else {
@@ -76,7 +81,7 @@ export default function OcrImport({gearsCount,onExtract}:Props) {
   function apply() {
     if(!performance.trim() || !stats.trim()) { setMessage('Colle les deux tableaux avant de préremplir le run.'); return; }
     const result={...parsePerformance(performance),...parseStats(stats,gearsCount)};
-    if(!result.finalTime || !result.vmax) { setMessage('Le tableau TEMPS n’a pas permis de trouver le temps final et la vitesse maximale. Vérifie le collage.'); return; }
+    if(!result.finalTime || !result.vmax) { setMessage('Je n’ai pas reconnu le temps final ou la vitesse maximale dans TABLE. Vérifie que les lignes « Temps final » et « Vitesse max » sont bien présentes.'); return; }
     if(!result.launchRpm || !result.shifts?.length) { setMessage('Le tableau STATS VITESSES n’a pas permis de lire le lancement et les passages. Vérifie le collage.'); return; }
     onExtract(result);
     setMessage('Champs préremplis. Complète le régime à l’arrivée et le comportement au départ, puis vérifie avant Enregistrer le run.');
