@@ -39,27 +39,24 @@ function parsePerformance(text:string):Partial<OcrMetrics> {
   // Format « Copier en tant que texte » : d'abord tous les libellés,
   // puis l'en-tête VOTRE RESULTAT, puis les valeurs de cette colonne.
   const normalized=text.replace(/\r/g,'').replace(/\\r?\\n/g,'\n').replace(/\\t/g,'\t');
-  const lines=normalized.split(/\\n/).map(line=>line.trim()).filter(Boolean);
+  const lines=normalized.split(/\n/).map(line=>line.trim()).filter(Boolean);
   const headerIndex=lines.findIndex(line=>cleanLabel(line).includes('votre resultat'));
   if(headerIndex<0) return out;
-  let resultColumn=lines.slice(headerIndex+1);
-  const referenceStart=resultColumn.findIndex(line=>/^--\\s*\\/\\s*--$/.test(line));
-  if(referenceStart>=0) resultColumn=resultColumn.slice(0,referenceStart);
+  const resultColumn=lines.slice(headerIndex+1);
   const numbers=resultColumn.map(line=> {
     const match=line.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:s|km\s*\/\s*h)?\s*$/i);
     return match ? Number(match[1].replace(',','.')) : undefined;
-  }).filter((value):value is number=>value!==undefined).slice(0,8);
+  }).filter((value):value is number=>value!==undefined).slice(0,7);
 
   if(numbers.length>=7) {
-    // Le temps de réaction peut être vide : dans ce cas, seules 7 valeurs sont copiées.
-    const offset=numbers.length>=8 ? 0 : -1;
+    // Le temps de réaction est vide : les 7 mesures utiles suivent directement l'en-tête.
     out.finalTime=numbers[0];
-    out.zeroTo100=numbers[2+offset];
-    out.zeroTo160=numbers[3+offset];
-    out.vmax=numbers[4+offset];
-    out.sixtyFt=numbers[5+offset];
-    out.quarterMile=numbers[6+offset];
-    out.halfMile=numbers[7+offset];
+    out.zeroTo100=numbers[1];
+    out.zeroTo160=numbers[2];
+    out.vmax=numbers[3];
+    out.sixtyFt=numbers[4];
+    out.quarterMile=numbers[5];
+    out.halfMile=numbers[6];
   }
   return out;
 }
