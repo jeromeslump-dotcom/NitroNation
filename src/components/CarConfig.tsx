@@ -150,7 +150,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
           <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-300">{categoryLabel} · Classe {car.class_code || '—'}</span>
         </div>
         <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
-          <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-[radial-gradient(ellipse_at_center,_#393939_0%,_#303030_48%,_#09090b_100%)] p-3">
+          <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-[radial-gradient(ellipse_85%_90%_at_center,_#393939_0%,_#393939_38%,_#303030_68%,_#09090b_100%)] p-3">
             {carImageUrl
               ? <img src={carImageUrl} alt={`Vue de ${car.name}`} onError={() => setCarImageIndex(i => i + 1)} className="max-h-[270px] w-full object-contain"/>
               : <div className="py-12 text-center text-sm text-zinc-600"><CarFront className="mx-auto mb-2 h-12 w-12"/><p>Image du véhicule non disponible</p></div>}
