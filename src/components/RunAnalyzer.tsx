@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase, type Car, type Run, type ShiftPoint } from '../lib/supabase';
 import { Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw, ChevronDown, Activity } from 'lucide-react';
+import OcrImport from './OcrImport';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
@@ -150,6 +151,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     }
   }
   return <div className="space-y-6">
+    <OcrImport />
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
       <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel(nextRunLabel);setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts(Array.from({length:Math.max(0,(car?.gears_count??1)-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
       {!car&&<p className="text-sm text-amber-400">Choisis ou crée d’abord une voiture dans Réglages.</p>}
