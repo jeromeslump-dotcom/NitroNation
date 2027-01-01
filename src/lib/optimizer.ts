@@ -77,12 +77,20 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const rf=round3(Math.min(5,Math.max(1,proposedRf)));
   if(ratios.some(v=>v<0.4||v>5))throw new Error('Un rapport RB enregistré sort des limites du jeu (0,4 à 5).');
 
-  // On garde exactement les RB du run : seul le RF est modifié pour isoler son effet.
+  // Le RF est ajusté en premier. S'il atteint une limite légale, on peut
+  // corriger le dernier RB pour atteindre la Vmax cible, sans bouleverser les rapports intermédiaires.
   const gears=ratios.map(round3);
+  if(targetRf<1 || targetRf>5){
+    const desiredLast=oldRf*ratios[count-1]*measuredVmax/(rf*targetVmax);
+    const lower=Math.max(0.4,0.001);
+    const upper=Math.max(lower,gears[count-2]-0.001);
+    gears[count-1]=round3(Math.min(upper,Math.max(lower,desiredLast)));
+  }
   const referenceLastDt=oldRf*ratios[count-1];
   const referenceSpeed=measuredVmax*referenceLastDt/25;
-  const predictedVmax=measuredVmax*oldRf/rf;
-  const predictedArrivalRpm=arrivalRpm?arrivalRpm*rf/oldRf:null;
+  const proposedLastDt=rf*gears[count-1];
+  const predictedVmax=measuredVmax*referenceLastDt/proposedLastDt;
+  const predictedArrivalRpm=arrivalRpm?arrivalRpm*proposedLastDt/referenceLastDt:null;
   const rows:GearAnalysisRow[]=gears.map((rb,i)=>{
     const dt=rb*rf,previousDt=i===0?null:gears[i-1]*rf;
     return {gear:i+1,rb,rf,dt,rpmAfter:i===0||previousDt===null?null:round3(max*dt/previousDt),vmax:referenceSpeed*25/dt};
@@ -155,7 +163,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
       ? `Conflit détecté : le RF demandé par la Vmax ou par le régime sort des contraintes admissibles. Le RF proposé (${rf.toFixed(3).replace('.',',')}) respecte les limites du jeu (1 à 5) et, lorsque possible, la plage de régime ; la Vmax cible ne pourra donc pas être garantie.`
       : 'Les deux objectifs sont compatibles : le RF proposé respecte la cible Vmax estimée et la plage de régime à l’arrivée.',
     `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
-    'Les rapports RB sont conservés à l’identique : seul le RF change pour isoler son effet pendant le prochain essai.',
+    targetRf<1 || targetRf>5 ? `Le RF ayant atteint une limite légale, le dernier RB est ajusté à ${gears[count-1].toFixed(3).replace('.',',')} pour rapprocher la Vmax de la cible. Les rapports intermédiaires restent inchangés ; la capacité du moteur à tirer ce rapport plus long doit être vérifiée sur un nouveau run.` : 'Les rapports RB sont conservés : le RF suffit à satisfaire la cible estimée.',
     `Diagnostic essais : ${diagnosis.title}. ${diagnosis.detail}`,
     'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible et la distance du mile peuvent empêcher de l’atteindre.'
   ];
