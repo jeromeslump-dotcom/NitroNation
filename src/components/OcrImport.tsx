@@ -123,6 +123,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
   const [message, setMessage] = useState('');
   const [combinedText, setCombinedText] = useState('');
   const [previewValues, setPreviewValues] = useState<OcrMetrics | null>(null);
+  const [showOcrZones, setShowOcrZones] = useState(false);
   const inputRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
   useEffect(() => {
@@ -243,6 +244,24 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
     }
   }
 
+  const zoneStyles = (index: number) => {
+    if (index === 0) return [
+      { x: 0.205, y: 0.416, w: 0.13, h: 0.022, color: '#f59e0b', label: 'Lancement' },
+      ...[0.368, 0.397, 0.426].flatMap((y, row) =>
+        [0.322, 0.479, 0.637].map((x, col) => ({
+          x, y, w: 0.10, h: 0.022,
+          color: row === 0 ? '#ef4444' : row === 1 ? '#3b82f6' : '#22c55e',
+          label: row === 0 ? `Temps ${col + 1}` : row === 1 ? `Vitesse ${col + 1}` : `Régime ${col + 1}`,
+        }))
+      ),
+    ];
+    return [0.326, 0.394, 0.458, 0.523, 0.587, 0.654, 0.718, 0.783].map((y, row) => ({
+      x: 0.49, y: y - 0.025, w: 0.16, h: 0.050,
+      color: row === 0 ? '#f59e0b' : row === 1 ? '#71717a' : '#a855f7',
+      label: ['Temps final', 'Réaction ignorée', '0–100', '0–160', 'Vmax', '60 ft', '1/4 mile', '1/2 mile'][row],
+    }));
+  };
+
   return <section className="rounded-xl border border-sky-900/60 bg-zinc-900 p-5 space-y-4">
     <div className="flex items-center gap-3">
       <div className="rounded-lg bg-sky-500/15 p-2 text-sky-300"><ScanText className="h-5 w-5" /></div>
@@ -255,16 +274,29 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1} — {index === 0 ? 'Stats vitesses' : 'Votre résultat'}</span>
           {screen && <button type="button" onClick={() => removeScreen(index)} className="text-zinc-500 hover:text-red-400" aria-label={`Retirer la capture ${index + 1}`}><X className="h-4 w-4" /></button>}
         </div>
-        {screen ? <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="max-h-56 w-full rounded-md object-contain bg-black" />
+        {screen ? <div className="relative inline-block max-w-full overflow-hidden rounded-md bg-black">
+          <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="block max-h-56 max-w-full object-contain" />
+          {showOcrZones && <div className="pointer-events-none absolute inset-0">
+            {zoneStyles(index).map((zone, zoneIndex) => <div key={zoneIndex} title={zone.label} className="absolute border-2" style={{ left: `${zone.x * 100}%`, top: `${zone.y * 100}%`, width: `${zone.w * 100}%`, height: `${zone.h * 100}%`, borderColor: zone.color, backgroundColor: `${zone.color}22` }}>
+              <span className="absolute -top-4 left-0 whitespace-nowrap rounded px-1 text-[9px] leading-3 text-white" style={{ backgroundColor: zone.color }}>{zone.label}</span>
+            </div>)}
+          </div>}
+        </div>
           : <button type="button" onClick={() => inputRefs[index].current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-zinc-700 text-sm text-zinc-400 hover:border-sky-500 hover:text-white"><ImagePlus className="h-6 w-6" />Coller ou choisir une image</button>}
         <input ref={inputRefs[index]} type="file" accept="image/*" className="hidden" onChange={event => addFile(index, event.target.files?.[0])} />
         {screen?.text && <p className="text-xs text-emerald-300">Capture prête.</p>}
       </div>)}
     </div>
     <div className="flex flex-wrap items-center gap-3">
+      <button type="button" onClick={() => setShowOcrZones(value => !value)} disabled={!screens.some(Boolean)} className="rounded-lg border border-amber-500/60 px-4 py-2.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:opacity-40">{showOcrZones ? 'Masquer les zones OCR' : 'Afficher les zones OCR'}</button>
       <button type="button" onClick={recognize} disabled={busy || !screens.some(Boolean)} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50">{busy ? `Reconnaissance… ${progress}%` : 'Reconnaître et préremplir le run'}</button>
       {busy && <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-sky-400 transition-all" style={{ width: `${progress}%` }} /></div>}
     </div>
+    {showOcrZones && <div className="rounded-lg border border-amber-900/60 bg-amber-950/10 p-3 text-xs text-zinc-300">
+      <p className="mb-2 font-semibold text-amber-200">Repères des zones de lecture</p>
+      <p><span className="text-amber-400">■</span> Lancement / temps final · <span className="text-red-400">■</span> Temps de passage · <span className="text-blue-400">■</span> Vitesses · <span className="text-green-400">■</span> Régimes · <span className="text-purple-400">■</span> Statistiques de résultat · Gris : réaction ignorée.</p>
+      <p className="mt-1 text-zinc-400">Les rectangles montrent les coordonnées actuellement utilisées par l'OCR. Vérifie qu'ils encadrent bien les chiffres.</p>
+    </div>}
     {message && <p className="text-xs text-zinc-300" role="status">{message}</p>}
     {previewValues && <div className="rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-3 text-xs text-emerald-200">
       <p className="font-semibold mb-2">Valeurs extraites — à vérifier</p>
