@@ -11,10 +11,31 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
   useEffect(()=>{
-    setLabel(car ? `${car.name} ${runs.filter(r=>r.car_id===car.id).length+1}` : '');
-    setShifts(car ? Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})) : []);
-    setNotice('');
+    const defaults=car ? Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})) : [];
+    const defaultLabel=car ? `${car.name} ${runs.filter(r=>r.car_id===car.id).length+1}` : '';
+    setLabel(defaultLabel); setShifts(defaults); setNotice('');
+    if(car) {
+      try {
+        const saved=sessionStorage.getItem('nitronation-run-draft:'+car.id);
+        if(saved) {
+          const draft=JSON.parse(saved);
+          setLabel(typeof draft.label==='string'?draft.label:defaultLabel);
+          setLaunchRpm(typeof draft.launchRpm==='string'?draft.launchRpm:'');
+          setLaunchFeedback(['spin','good','wheelie'].includes(draft.launchFeedback)?draft.launchFeedback:'');
+          setFinalTime(typeof draft.finalTime==='string'?draft.finalTime:'');
+          setVmax(typeof draft.vmax==='string'?draft.vmax:'');
+          setArrivalRpm(typeof draft.arrivalRpm==='string'?draft.arrivalRpm:'');
+          setPerformanceMetrics(draft.performanceMetrics??{zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null});
+          if(Array.isArray(draft.shifts)) setShifts(defaults.map((point,index)=>({...point,...(draft.shifts[index]??{}),gear:index+1})));
+        }
+      } catch { sessionStorage.removeItem('nitronation-run-draft:'+car.id); }
+    }
   },[car?.id,car?.name,car?.gears_count]);
+  useEffect(()=>{
+    if(!car) return;
+    try { sessionStorage.setItem('nitronation-run-draft:'+car.id,JSON.stringify({label,launchRpm,launchFeedback,finalTime,vmax,arrivalRpm,shifts,performanceMetrics})); }
+    catch { /* Le formulaire reste utilisable même si le stockage du navigateur est indisponible. */ }
+  },[car?.id,label,launchRpm,launchFeedback,finalTime,vmax,arrivalRpm,shifts,performanceMetrics]);
   function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
   function applyOcr(values:OcrMetrics){
     if(values.finalTime!=null)setFinalTime(String(values.finalTime));
