@@ -130,6 +130,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
   const [combinedText, setCombinedText] = useState('');
   const [previewValues, setPreviewValues] = useState<OcrMetrics | null>(null);
   const [showOcrZones, setShowOcrZones] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const [zones, setZones] = useState<OcrZone[][]>(() => {
     try { const saved = localStorage.getItem('nitronation-ocr-zones-v1'); return saved ? JSON.parse(saved) as OcrZone[][] : DEFAULT_ZONES; }
     catch { return DEFAULT_ZONES; }
