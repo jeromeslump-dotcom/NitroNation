@@ -6,7 +6,7 @@ interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCar
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
-  const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
+  const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'|'weak'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
   const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]); const [runView,setRunView]=useState<'history'|'form'|'paste'>('history');
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
@@ -21,7 +21,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
           const draft=JSON.parse(saved);
           setLabel(typeof draft.label==='string'?draft.label:defaultLabel);
           setLaunchRpm(typeof draft.launchRpm==='string'?draft.launchRpm:'');
-          setLaunchFeedback(['spin','good','wheelie'].includes(draft.launchFeedback)?draft.launchFeedback:'');
+          setLaunchFeedback(['spin','good','wheelie','weak'].includes(draft.launchFeedback)?draft.launchFeedback:'');
           setFinalTime(typeof draft.finalTime==='string'?draft.finalTime:'');
           setVmax(typeof draft.vmax==='string'?draft.vmax:'');
           setArrivalRpm(typeof draft.arrivalRpm==='string'?draft.arrivalRpm:'');
@@ -98,7 +98,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     if (arrivalValue == null || !Number.isFinite(arrivalValue) || arrivalValue <= 0) {
       setNotice('Renseigne le régime réel à l’arrivée au mile.'); return;
     }
-    if (!launchFeedback) { setNotice('Indique le comportement observé au départ : patinage, bon ou cabrage.'); return; }
+    if (!launchFeedback) { setNotice('Indique le comportement observé au départ : patine, bon, cabré ou manque d’accélération.'); return; }
     if (launchValue != null && (!Number.isFinite(launchValue) || launchValue <= 0)) {
       setNotice('Le régime de lancement doit être supérieur à zéro.'); return;
     }
@@ -234,7 +234,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         <label className="text-sm text-zinc-400">Nom du run<input value={label} readOnly className={input+" text-zinc-200 opacity-90"}/></label>
         <label className="text-sm text-zinc-400">Régime de lancement (tr/min)<input type="number" step="10" value={launchRpm} onChange={e=>setLaunchRpm(e.target.value)} placeholder="Tours moteur au départ" className={input}/></label>
-        <fieldset className="text-sm text-zinc-400"><legend>Comportement au départ</legend><div className="flex gap-2 mt-1">{([{value:'spin',label:'Patine'},{value:'good',label:'Bon'},{value:'wheelie',label:'Cabré'}] as const).map(option=><label key={option.value} className={`flex-1 text-center rounded-lg border px-3 py-2 cursor-pointer transition-colors ${launchFeedback===option.value?'border-orange-500 bg-orange-500/15 text-orange-300':'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`}><input type="radio" name="launch-feedback" value={option.value} checked={launchFeedback===option.value} onChange={()=>setLaunchFeedback(option.value)} className="sr-only"/>{option.label}</label>)}</div></fieldset>
+        <fieldset className="text-sm text-zinc-400"><legend>Comportement au départ</legend><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-1">{([{value:'spin',label:'Patine'},{value:'good',label:'Bon'},{value:'wheelie',label:'Cabré'},{value:'weak',label:'Manque d’accélération'}] as const).map(option=><label key={option.value} className={`flex-1 text-center rounded-lg border px-3 py-2 cursor-pointer transition-colors ${launchFeedback===option.value?'border-orange-500 bg-orange-500/15 text-orange-300':'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`}><input type="radio" name="launch-feedback" value={option.value} checked={launchFeedback===option.value} onChange={()=>setLaunchFeedback(option.value)} className="sr-only"/>{option.label}</label>)}</div></fieldset>
         <label className="text-sm text-zinc-400">Temps final au mile (s)<input type="number" step="0.001" value={finalTime} onChange={e=>setFinalTime(e.target.value)} placeholder="Temps réellement affiché" className={input}/></label>
         <label className="text-sm text-zinc-400">Vitesse maximale — Vmax (km/h)<input type="number" step="0.1" value={vmax} onChange={e=>setVmax(e.target.value)} placeholder="Vmax affichée par le jeu" className={input}/></label>
         <label className="text-sm text-zinc-400">Régime réel à l’arrivée au mile (tr/min)<input type="number" step="10" value={arrivalRpm} onChange={e=>setArrivalRpm(e.target.value)} placeholder="Valeur au franchissement de la ligne" className={input}/></label>
