@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, type Car, type CarCategory } from '../lib/supabase';
-import { Trash2, Save, CircleAlert } from 'lucide-react';
+import { Trash2, Save, CircleAlert, CarFront, Pencil } from 'lucide-react';
 
 interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
@@ -41,7 +41,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   const [saving, setSaving] = useState(false);
   const [imageExtensionIndex, setImageExtensionIndex] = useState(0);
 
-  useEffect(() => setForm(car ?? emptyCar()), [car]);
+  useEffect(() => setForm(car ?? emptyCar()), [car?.id]);
   const set = (key: keyof Car, value: any) => setForm(f => ({ ...f, [key]: value }));
   const curveImageBase = form.name.trim()
     ? `/courbes-moteur/${encodeURI(curveImageFilename(form.name, form.class_code ?? 'D', form.category ?? 'series'))}`
@@ -117,7 +117,8 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
       if (result.error) throw result.error;
       if (!result.data) throw new Error('Supabase n’a retourné aucune fiche enregistrée.');
       onSaved(result.data as Car);
-      setError('Fiche voiture enregistrée avec succès.');
+      setEditing(false);
+      setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Impossible d’enregistrer cette voiture.');
     } finally {
@@ -127,7 +128,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
 
   const [editing, setEditing] = useState(!car);
   const [carImageIndex, setCarImageIndex] = useState(0);
-  useEffect(() => { setForm(car ?? emptyCar()); setEditing(!car); setError(''); }, [car]);
+  useEffect(() => { setForm(car ?? emptyCar()); setEditing(!car); setError(''); }, [car?.id]);
   const categoryLabel = form.category === 'course' ? 'Course' : form.category === 'fun' ? 'Fun' : 'Série';
   const carImageBase = car?.name
     ? `/voitures/${encodeURI(curveImageFilename(car.name, car.class_code ?? 'D', car.category ?? 'series'))}`
