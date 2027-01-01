@@ -274,7 +274,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1} — {index === 0 ? 'Stats vitesses' : 'Votre résultat'}</span>
           {screen && <button type="button" onClick={() => removeScreen(index)} className="text-zinc-500 hover:text-red-400" aria-label={`Retirer la capture ${index + 1}`}><X className="h-4 w-4" /></button>}
         </div>
-        {screen ? <div className="relative inline-block max-w-full overflow-hidden rounded-md bg-black">
+        {screen ? <div className="relative inline-block max-w-full overflow-visible rounded-md bg-black">
           <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="block max-h-56 max-w-full object-contain" />
           {showOcrZones && <div className="pointer-events-none absolute inset-0">
             {zoneStyles(index).map((zone, zoneIndex) => <div key={zoneIndex} title={zone.label} className="absolute border-2" style={{ left: `${zone.x * 100}%`, top: `${zone.y * 100}%`, width: `${zone.w * 100}%`, height: `${zone.h * 100}%`, borderColor: zone.color, backgroundColor: `${zone.color}22` }}>
