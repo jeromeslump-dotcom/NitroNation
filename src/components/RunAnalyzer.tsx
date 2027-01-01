@@ -223,6 +223,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
           </div>}
         </div>;
       })()}<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-zinc-500 border-b border-zinc-800"><th className="py-2">Passage</th><th>Temps</th><th>Vitesse</th><th>Régime réel</th></tr></thead><tbody>{run.shifts.map(s=><tr key={s.gear} className="border-b border-zinc-800/50"><td className="py-2 text-orange-400">{s.gear} → {s.gear+1}</td><td>{s.time_s} s</td><td>{s.speed_kmh} km/h</td><td>{s.rpm??'—'} tr/min</td></tr>)}</tbody></table></div></article>)}</section>
+    </>}
   </div>;
 }
 function Metric({icon,title,value}:{icon:ReactNode;title:string;value:string}){return <div className="rounded-lg bg-zinc-800/60 p-3"><div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">{icon}{title}</div><p className="font-mono font-semibold">{value}</p></div>}
