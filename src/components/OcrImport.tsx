@@ -192,7 +192,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         }
       });
       await worker.setParameters({
-        tessedit_pageseg_mode: '7',
+        tessedit_pageseg_mode: '8',
         tessedit_char_whitelist: '0123456789.,',
       });
 
@@ -202,7 +202,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Capture 1 : lecture de chaque chiffre dans une petite zone connue.
       // Pour la configuration minimale (4 rapports), le lancement est à gauche,
       // puis les trois colonnes de passages sont réparties sur le panneau.
-      const shiftXs = [0.345, 0.502, 0.660];
+      const shiftXs = [0.322, 0.479, 0.637];
       const readNumber = (x: number, y: number, width = 0.105) =>
         cropAndRead(worker!, screens[0]!.file, x, y, width, 0.022);
       const statsRows = await Promise.all([
@@ -220,7 +220,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
       const rowY = [0.326, 0.394, 0.458, 0.523, 0.587, 0.654, 0.718, 0.783];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.025, 0.30, 0.050)
+        cropAndRead(worker!, screens[1]!.file, 0.49, y - 0.025, 0.16, 0.050)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
