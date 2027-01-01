@@ -173,12 +173,12 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // puis les trois colonnes de passages sont réparties sur le panneau.
       const shiftXs = [0.318, 0.453, 0.589];
       const readNumber = (x: number, y: number, width = 0.105) =>
-        cropAndRead(worker!, screens[0]!.file, x, y, width, 0.055);
+        cropAndRead(worker!, screens[0]!.file, x, y, width, 0.022);
       const statsRows = await Promise.all([
-        readNumber(0.18, 0.354, 0.105), // régime de lancement
-        ...shiftXs.map(x => readNumber(x, 0.305)), // temps de passage
-        ...shiftXs.map(x => readNumber(x, 0.331)), // vitesse
-        ...shiftXs.map(x => readNumber(x, 0.355)), // régime après passage
+        readNumber(0.18, 0.365, 0.105), // régime de lancement
+        ...shiftXs.map(x => readNumber(x, 0.317)), // temps de passage
+        ...shiftXs.map(x => readNumber(x, 0.342)), // vitesse
+        ...shiftXs.map(x => readNumber(x, 0.367)), // régime après passage
       ]);
       const stats = parseStats(statsRows, gearsCount);
 
@@ -189,7 +189,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
       const rowY = [0.281, 0.338, 0.394, 0.450, 0.506, 0.563, 0.619, 0.676];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.027, 0.155, 0.055)
+        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.020, 0.155, 0.040)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
