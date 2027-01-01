@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase, type Car, type Run, type ShiftPoint } from '../lib/supabase';
 import { Trash2, CircleAlert, Timer, Gauge, Flag, RotateCcw, ChevronDown, Activity } from 'lucide-react';
-import OcrImport from './OcrImport';
+import OcrImport, { type OcrMetrics } from './OcrImport';
 interface Props { car: Car | null; runs: Run[]; onRunsChanged: () => void; onCarUpdated: (car: Car) => void }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
-  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]);
+  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]);
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
   useEffect(()=>{
@@ -16,6 +16,14 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     setNotice('');
   },[car?.id,car?.name,car?.gears_count]);
   function updateShift(i:number,key:keyof ShiftPoint,value:string){setShifts(s=>s.map((p,j)=>j===i?{...p,[key]:value===''?0:Number(value)}:p));}
+  function applyOcr(values:OcrMetrics){
+    if(values.finalTime!=null)setFinalTime(String(values.finalTime));
+    if(values.vmax!=null)setVmax(String(values.vmax));
+    if(values.launchRpm!=null)setLaunchRpm(String(Math.round(values.launchRpm)));
+    if(values.shifts?.length)setShifts(current=>current.map((point,index)=>{const found=values.shifts?.[index];return found?{...point,time_s:found.time_s,speed_kmh:found.speed_kmh,rpm:Math.round(found.rpm)}:point;}));
+    setPerformanceMetrics({zero_to_100_s:values.zeroTo100??null,zero_to_160_s:values.zeroTo160??null,sixty_ft_s:values.sixtyFt??null,quarter_mile_s:values.quarterMile??null,half_mile_s:values.halfMile??null});
+    setNotice('OCR : champs reconnus préremplis. Vérifie les valeurs, complète le régime d’arrivée et le comportement au départ avant d’enregistrer.');
+  }
   async function deleteRun(run: Run) {
     if (!window.confirm(`Supprimer définitivement le run « ${run.label || 'Sans nom'} » ?`)) return;
     setDeletingRunId(run.id);
@@ -107,6 +115,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
       };
       const runPayload = {
         user_id: user.id,
+        performance_metrics: performanceMetrics,
         car_id: car.id,
         label: label.trim() || nextRunLabel,
         launch_rpm: launchValue,
@@ -143,7 +152,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
         setNotice('Run enregistré avec succès, instantané complet de la voiture conservé.');
       }
       await onRunsChanged();
-      setLabel(`${car.name} ${carRuns.length+2}`); setLaunchRpm(''); setLaunchFeedback(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts(Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));
+      setLabel(`${car.name} ${carRuns.length+2}`); setPerformanceMetrics({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); setLaunchRpm(''); setLaunchFeedback(''); setFinalTime(''); setVmax(''); setArrivalRpm(''); setShifts(Array.from({length:Math.max(0,car.gears_count-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Impossible d’enregistrer ce run.');
     } finally {
@@ -151,7 +160,7 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     }
   }
   return <div className="space-y-6">
-    <OcrImport />
+    <OcrImport gearsCount={car?.gears_count ?? 4} onExtract={applyOcr} />
     <section className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-5">
       <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Nouveau run{car? ` — ${car.name}`:''}</h2><p className="text-xs text-zinc-500 mt-1">Chaque essai conservera une photographie complète des réglages utilisés.</p></div><button onClick={()=>{setLabel(nextRunLabel);setLaunchRpm('');setLaunchFeedback('');setFinalTime('');setVmax('');setArrivalRpm('');setShifts(Array.from({length:Math.max(0,(car?.gears_count??1)-1)},(_,i)=>({gear:i+1,time_s:0,speed_kmh:0,rpm:0})));setNotice('');}} className="text-xs text-zinc-400 hover:text-white flex gap-1"><RotateCcw className="w-3 h-3"/> Réinitialiser</button></div>
       {!car&&<p className="text-sm text-amber-400">Choisis ou crée d’abord une voiture dans Réglages.</p>}
