@@ -44,6 +44,35 @@ export default function OcrImport({gearsCount,onExtract}:Props) {
   const [performance,setPerformance]=useState('');
   const [stats,setStats]=useState('');
   const [message,setMessage]=useState('');
+  function handleTablePaste(event:React.ClipboardEvent<HTMLTextAreaElement>, setter:(value:string)=>void) {
+    const plain=event.clipboardData.getData('text/plain');
+    const html=event.clipboardData.getData('text/html');
+    if(plain.trim()) {
+      event.preventDefault();
+      setter(plain);
+      setMessage('Tableau collé. Tu peux maintenant coller le second tableau.');
+      return;
+    }
+    if(html.trim()) {
+      event.preventDefault();
+      const doc=new DOMParser().parseFromString(html,'text/html');
+      const table=doc.querySelector('table');
+      if(table) {
+        const text=Array.from(table.querySelectorAll('tr')).map(row =>
+          Array.from(row.querySelectorAll('th,td')).map(cell =>
+            (cell.textContent??'').replace(/\\s+/g,' ').trim()
+          ).join('\\t')
+        ).join('\\n');
+        setter(text);
+        setMessage('Tableau HTML collé et converti. Tu peux maintenant coller le second tableau.');
+      } else {
+        setter(doc.body.innerText || doc.body.textContent || '');
+        setMessage('Texte collé depuis le presse-papiers.');
+      }
+      return;
+    }
+    setMessage('Le presse-papiers ne contient pas de texte ni de tableau exploitable.');
+  }
   function apply() {
     if(!performance.trim() || !stats.trim()) { setMessage('Colle les deux tableaux avant de préremplir le run.'); return; }
     const result={...parsePerformance(performance),...parseStats(stats,gearsCount)};
@@ -54,8 +83,8 @@ export default function OcrImport({gearsCount,onExtract}:Props) {
   }
   return <section className="rounded-xl border border-sky-900/60 bg-zinc-900 p-5 space-y-4">
     <div className="flex items-center gap-3"><div className="rounded-lg bg-sky-500/15 p-2 text-sky-300"><ClipboardPaste className="h-5 w-5"/></div><div><h2 className="font-semibold text-lg">Coller les tableaux</h2><p className="text-xs text-zinc-400">Copie les tableaux depuis Capture d’écran Windows, puis colle-les ici avec Ctrl + V.</p></div></div>
-    <label className="block space-y-2 text-sm text-zinc-300"><span className="flex items-center gap-2"><Table2 className="h-4 w-4 text-sky-300"/>TABLE — TEMPS / performances</span><textarea value={performance} onChange={e=>setPerformance(e.target.value)} placeholder="Colle ici le tableau TEMPS (VOTRE RESULTAT)…" className={field}/></label>
-    <label className="block space-y-2 text-sm text-zinc-300"><span className="flex items-center gap-2"><Table2 className="h-4 w-4 text-sky-300"/>TABLE -1 — STATS VITESSES / passages</span><textarea value={stats} onChange={e=>setStats(e.target.value)} placeholder="Colle ici le tableau STATS VITESSES…" className={field}/></label>
+    <label className="block space-y-2 text-sm text-zinc-300"><span className="flex items-center gap-2"><Table2 className="h-4 w-4 text-sky-300"/>TABLE — TEMPS / performances</span><textarea value={performance} onChange={e=>setPerformance(e.target.value)} onPaste={e=>handleTablePaste(e,setPerformance)} placeholder="Colle ici le tableau TEMPS (VOTRE RESULTAT)…" className={field}/></label>
+    <label className="block space-y-2 text-sm text-zinc-300"><span className="flex items-center gap-2"><Table2 className="h-4 w-4 text-sky-300"/>TABLE -1 — STATS VITESSES / passages</span><textarea value={stats} onChange={e=>setStats(e.target.value)} onPaste={e=>handleTablePaste(e,setStats)} placeholder="Colle ici le tableau STATS VITESSES…" className={field}/></label>
     <button type="button" onClick={apply} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400">Préremplir les champs du run</button>
     {message&&<p role="status" className="text-xs text-zinc-300">{message}</p>}
   </section>;
