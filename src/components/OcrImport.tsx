@@ -131,6 +131,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
   const [previewValues, setPreviewValues] = useState<OcrMetrics | null>(null);
   const [showOcrZones, setShowOcrZones] = useState(false);
   const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(100);
   const [zones, setZones] = useState<OcrZone[][]>(() => {
     try { const saved = localStorage.getItem('nitronation-ocr-zones-v1'); return saved ? JSON.parse(saved) as OcrZone[][] : DEFAULT_ZONES; }
     catch { return DEFAULT_ZONES; }
@@ -269,8 +270,8 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
   return <section className="rounded-xl border border-sky-900/60 bg-zinc-900 p-5 space-y-4">
     <div className="flex items-center gap-3">
       <div className="rounded-lg bg-sky-500/15 p-2 text-sky-300"><ScanText className="h-5 w-5" /></div>
-      <div><h2 className="font-semibold text-lg">Import des résultats par OCR</h2>
-        <p className="text-xs text-zinc-400">Deux captures · lecture ciblée et gratuite dans ton navigateur</p></div>
+      <div><h2 className="font-semibold text-lg">OCR IMAGE</h2>
+        <p className="text-xs text-zinc-400">Colle les captures avec Ctrl + V ou sélectionne-les.</p></div>
     </div>
     <p className="text-sm text-zinc-300">Ajoute dans l’ordre : Capture 1 « STATS VITESSES », puis Capture 2 « VOTRE RÉSULTAT ». Colle avec Ctrl + V ou sélectionne les images. Les images restent dans ton navigateur.</p>
     <div className="grid gap-4 grid-cols-1">
@@ -278,14 +279,16 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1} — {index === 0 ? 'Stats vitesses' : 'Votre résultat'}</span>
           {screen && <button type="button" onClick={() => removeScreen(index)} className="text-zinc-500 hover:text-red-400" aria-label={`Retirer la capture ${index + 1}`}><X className="h-4 w-4" /></button>}
         </div>
-        {screen ? <div className="relative inline-block max-w-full overflow-visible rounded-md bg-black">
-          <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="block max-h-[70vh] max-w-full w-auto object-contain" />
-          {showOcrZones && <div data-image-stage className="absolute inset-0 touch-none" onPointerMove={moveZonePointer} onPointerUp={endZonePointer} onPointerCancel={endZonePointer}>
-            {zones[index].map((zone, zoneIndex) => <div key={zoneIndex} title={zone.label} onPointerDown={event => beginZoneAdjust(event,index,zoneIndex,"move")} className="absolute cursor-move border-2" style={{left:(zone.x*100)+"%",top:(zone.y*100)+"%",width:(zone.w*100)+"%",height:(zone.h*100)+"%",borderColor:zone.color,backgroundColor:"transparent",touchAction:"none"}}>
-              <span className="pointer-events-none absolute -top-4 left-0 whitespace-nowrap rounded px-1 text-[9px] leading-3 text-white" style={{backgroundColor:zone.color}}>{zone.label}</span>
-              <span onPointerDown={event => beginZoneAdjust(event,index,zoneIndex,"resize")} className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize border-2 border-white bg-transparent" />
-            </div>)}
-          </div>}
+        {screen ? <div className="w-full overflow-auto rounded-md bg-black p-2">
+          <div className="relative" style={{width: String(zoom) + "%"}}>
+            <img src={screen.preview} alt={`Capture de course ${index + 1}`} className="block h-auto w-full max-w-none" />
+            {showOcrZones && <div data-image-stage className="absolute inset-0 touch-none" onPointerMove={moveZonePointer} onPointerUp={endZonePointer} onPointerCancel={endZonePointer}>
+              {zones[index].map((zone, zoneIndex) => <div key={zoneIndex} title={zone.label} onPointerDown={event => beginZoneAdjust(event,index,zoneIndex,"move")} className="absolute cursor-move border-2" style={{left:(zone.x*100)+"%",top:(zone.y*100)+"%",width:(zone.w*100)+"%",height:(zone.h*100)+"%",borderColor:zone.color,backgroundColor:"transparent",touchAction:"none"}}>
+                <span className="pointer-events-none absolute -top-4 left-0 whitespace-nowrap rounded px-1 text-[9px] leading-3 text-white" style={{backgroundColor:zone.color}}>{zone.label}</span>
+                <span onPointerDown={event => beginZoneAdjust(event,index,zoneIndex,"resize")} className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize border-2 border-white bg-transparent" />
+              </div>)}
+            </div>}
+          </div>
         </div>
           : <button type="button" onClick={() => inputRefs[index].current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-zinc-700 text-sm text-zinc-400 hover:border-sky-500 hover:text-white"><ImagePlus className="h-6 w-6" />Coller ou choisir une image</button>}
         <input ref={inputRefs[index]} type="file" accept="image/*" className="hidden" onChange={event => addFile(index, event.target.files?.[0])} />
@@ -293,16 +296,12 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       </div>)}
     </div>
     <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-xs text-zinc-300">Zoom {zoom}%<input aria-label="Zoom des captures" type="range" min="100" max="300" step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))} className="w-28 accent-sky-400" /></label>
       <button type="button" onClick={() => setShowOcrZones(value => !value)} disabled={!screens.some(Boolean)} className="rounded-lg border border-amber-500/60 px-4 py-2.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:opacity-40">{showOcrZones ? 'Masquer les zones OCR' : 'Afficher les zones OCR'}</button>
       <button type="button" onClick={recognize} disabled={busy || !screens.some(Boolean)} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50">{busy ? `Reconnaissance… ${progress}%` : 'Reconnaître et préremplir le run'}</button>
       {busy && <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-sky-400 transition-all" style={{ width: `${progress}%` }} /></div>}
     </div>
-    {showOcrZones && <div className="rounded-lg border border-amber-900/60 bg-amber-950/10 p-3 text-xs text-zinc-300">
-      <p className="mb-2 font-semibold text-amber-200">Repères des zones de lecture</p>
-      <p><span className="text-amber-400">■</span> Lancement / temps final · <span className="text-red-400">■</span> Temps de passage · <span className="text-blue-400">■</span> Vitesses · <span className="text-green-400">■</span> Régimes · <span className="text-purple-400">■</span> Statistiques de résultat · Gris : réaction ignorée.</p>
-      <p className="mt-1 text-zinc-300">Fais glisser un rectangle pour le déplacer. Attrape le petit carré en bas à droite pour le redimensionner. Les cadres sont transparents : seuls leurs contours colorés restent visibles. Les réglages sont conservés dans ce navigateur.</p>
-<button type="button" onClick={() => {setZones(DEFAULT_ZONES);localStorage.removeItem("nitronation-ocr-zones-v1");}} className="mt-2 rounded border border-zinc-600 px-3 py-1.5 text-xs hover:bg-zinc-800">Réinitialiser les zones</button>
-    </div>}
+    {showOcrZones && <p className="text-xs text-zinc-400">Déplace les cadres ou redimensionne-les avec le petit carré. Les réglages sont mémorisés dans ce navigateur.</p>}
     {message && <p className="text-xs text-zinc-300" role="status">{message}</p>}
     {previewValues && <div className="rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-3 text-xs text-emerald-200">
       <p className="font-semibold mb-2">Valeurs extraites — à vérifier</p>
