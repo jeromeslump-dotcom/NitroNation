@@ -34,10 +34,6 @@ export default function OcrImport() {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
-  useEffect(() => () => {
-    screens.forEach(screen => { if (screen?.preview) URL.revokeObjectURL(screen.preview); });
-  }, [screens]);
-
   function addFile(index: number, file?: File) {
     if (!file || !file.type.startsWith('image/')) return;
     const preview = URL.createObjectURL(file);
