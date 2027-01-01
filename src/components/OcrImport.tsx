@@ -273,8 +273,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       <div><h2 className="font-semibold text-lg">OCR IMAGE</h2>
         <p className="text-xs text-zinc-400">Colle les captures avec Ctrl + V ou sélectionne-les.</p></div>
     </div>
-    <p className="text-sm text-zinc-300">Ajoute dans l’ordre : Capture 1 « STATS VITESSES », puis Capture 2 « VOTRE RÉSULTAT ». Colle avec Ctrl + V ou sélectionne les images. Les images restent dans ton navigateur.</p>
-    <div className="grid gap-4 grid-cols-1">
+        <div className="grid gap-4 grid-cols-1">
       {screens.map((screen, index) => <div key={index} className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 space-y-2">
         <div className="flex items-center justify-between"><span className="text-sm font-medium">Capture {index + 1} — {index === 0 ? 'Stats vitesses' : 'Votre résultat'}</span>
           {screen && <button type="button" onClick={() => removeScreen(index)} className="text-zinc-500 hover:text-red-400" aria-label={`Retirer la capture ${index + 1}`}><X className="h-4 w-4" /></button>}
