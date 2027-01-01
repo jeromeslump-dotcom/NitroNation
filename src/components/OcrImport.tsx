@@ -32,7 +32,7 @@ async function cropAndRead(
 ) {
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  const scale = 3;
+  const scale = 5;
   canvas.width = Math.round(width * bitmap.width * scale);
   canvas.height = Math.round(height * bitmap.height * scale);
   const ctx = canvas.getContext('2d');
@@ -161,8 +161,8 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
         }
       });
       await worker.setParameters({
-        tessedit_pageseg_mode: '7',
-        tessedit_char_whitelist: '0123456789.,-/',
+        tessedit_pageseg_mode: '8',
+        tessedit_char_whitelist: '0123456789.,',
       });
 
       // Capture 1 : les trois bandes horizontales contiennent, de gauche à droite,
@@ -172,13 +172,13 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Pour la configuration minimale (4 rapports), le lancement est à gauche,
       // puis les trois colonnes de passages sont réparties sur le panneau.
       const shiftXs = [0.318, 0.453, 0.589];
-      const readNumber = (x: number, y: number, width = 0.075) =>
-        cropAndRead(worker!, screens[0]!.file, x, y, width, 0.035);
+      const readNumber = (x: number, y: number, width = 0.105) =>
+        cropAndRead(worker!, screens[0]!.file, x, y, width, 0.055);
       const statsRows = await Promise.all([
-        readNumber(0.18, 0.354, 0.12), // régime de lancement
-        ...shiftXs.map(x => readNumber(x, 0.315)), // temps de passage
-        ...shiftXs.map(x => readNumber(x, 0.341)), // vitesse
-        ...shiftXs.map(x => readNumber(x, 0.365)), // régime après passage
+        readNumber(0.18, 0.354, 0.105), // régime de lancement
+        ...shiftXs.map(x => readNumber(x, 0.305)), // temps de passage
+        ...shiftXs.map(x => readNumber(x, 0.331)), // vitesse
+        ...shiftXs.map(x => readNumber(x, 0.355)), // régime après passage
       ]);
       const stats = parseStats(statsRows, gearsCount);
 
@@ -189,7 +189,7 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       // Les centres sont calés sur les textes visibles (pas sur les libellés à gauche).
       const rowY = [0.281, 0.338, 0.394, 0.450, 0.506, 0.563, 0.619, 0.676];
       const resultRows = await Promise.all(rowY.map(y =>
-        cropAndRead(worker!, screens[1]!.file, 0.435, y - 0.018, 0.105, 0.036)
+        cropAndRead(worker!, screens[1]!.file, 0.425, y - 0.027, 0.155, 0.055)
       ));
       const result = parseResultRows(resultRows);
       const extracted = { ...result, ...stats };
@@ -197,9 +197,9 @@ export default function OcrImport({ gearsCount, onExtract }: Props) {
       onExtract(extracted);
       const allText = [
         'CAPTURE 1 — STATS VITESSES',
-        ...statsRows,
+        ...statsRows.map((row, index) => `Zone stats ${index + 1}: ${row}`),
         'CAPTURE 2 — VOTRE RÉSULTAT',
-        ...resultRows.map((row, index) => index === 1 ? '[Temps de réaction ignoré : --/--]' : row),
+        ...resultRows.map((row, index) => `Ligne résultat ${index + 1}: ${index === 1 ? '[Temps de réaction ignoré : --/--]' : row}`),
       ].join('\n');
       setCombinedText(allText);
       setMessage('Extraction terminée : les champs détectés ont été préremplis. Vérifie chaque valeur avant Enregistrer le run.');
