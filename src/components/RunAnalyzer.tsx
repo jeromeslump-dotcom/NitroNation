@@ -7,7 +7,7 @@ const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 te
 const numberOrNull=(v:string)=>v.trim()===''?null:Number(v);
 export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
   const [label,setLabel]=useState(''); const [launchRpm,setLaunchRpm]=useState(''); const [launchFeedback,setLaunchFeedback]=useState<''|'spin'|'good'|'wheelie'>(''); const [finalTime,setFinalTime]=useState(''); const [vmax,setVmax]=useState(''); const [arrivalRpm,setArrivalRpm]=useState('');
-  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]); const [runView,setRunView]=useState<'form'|'ocr'>('form'); const [runView,setRunView]=useState<'form'|'ocr'>('form');
+  const [shifts,setShifts]=useState<ShiftPoint[]>([]); const [performanceMetrics,setPerformanceMetrics]=useState<{zero_to_100_s:number|null;zero_to_160_s:number|null;sixty_ft_s:number|null;quarter_mile_s:number|null;half_mile_s:number|null}>({zero_to_100_s:null,zero_to_160_s:null,sixty_ft_s:null,quarter_mile_s:null,half_mile_s:null}); const [notice,setNotice]=useState(''); const [saving,setSaving]=useState(false); const [deletingRunId,setDeletingRunId]=useState<string|null>(null); const [expandedSnapshots,setExpandedSnapshots]=useState<string[]>([]); const [runView,setRunView]=useState<'form'|'ocr'>('form');
   const carRuns=car?runs.filter(r=>r.car_id===car.id):[];
   const nextRunLabel=car ? `${car.name} ${carRuns.length+1}` : '';
   useEffect(()=>{
@@ -23,7 +23,6 @@ export default function RunAnalyzer({car,runs,onRunsChanged}:Props) {
     if(values.shifts?.length)setShifts(current=>current.map((point,index)=>{const found=values.shifts?.[index];return found?{...point,time_s:found.time_s,speed_kmh:found.speed_kmh,rpm:Math.round(found.rpm)}:point;}));
     setPerformanceMetrics({zero_to_100_s:values.zeroTo100??null,zero_to_160_s:values.zeroTo160??null,sixty_ft_s:values.sixtyFt??null,quarter_mile_s:values.quarterMile??null,half_mile_s:values.halfMile??null});
     setNotice('OCR : champs reconnus préremplis. Vérifie les valeurs, complète le régime d’arrivée et le comportement au départ avant d’enregistrer.');
-    setRunView('form');
     setRunView('form');
   }
   async function deleteRun(run: Run) {
