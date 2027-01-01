@@ -125,11 +125,61 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
     }
   }
 
+  const [editing, setEditing] = useState(!car);
+  const [carImageIndex, setCarImageIndex] = useState(0);
+  useEffect(() => { setForm(car ?? emptyCar()); setEditing(!car); setError(''); }, [car]);
+  const categoryLabel = form.category === 'course' ? 'Course' : form.category === 'fun' ? 'Fun' : 'Série';
+  const carImageBase = car?.name
+    ? `/voitures/${encodeURI(curveImageFilename(car.name, car.class_code ?? 'D', car.category ?? 'series'))}`
+    : null;
+  const carImageUrl = carImageBase && carImageIndex < imageExtensions.length
+    ? `${carImageBase}.${['png', 'jpg', 'jpeg', 'webp'][carImageIndex]}`
+    : null;
+  useEffect(() => setCarImageIndex(0), [car?.id, car?.name, car?.class_code, car?.category]);
+
+  if (car && !editing) {
+    return <div className="w-full space-y-5">
+      <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+        <div className="flex items-center gap-3 border-b border-zinc-800 px-5 py-4">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/15 text-orange-400"><CarFront className="h-6 w-6"/></div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold">Fiche véhicule</h2>
+            <p className="text-xs text-zinc-500">Présentation · données techniques enregistrées</p>
+          </div>
+          <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-300">{categoryLabel} · Classe {car.class_code || '—'}</span>
+        </div>
+        <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
+          <div className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-950 to-zinc-800/60 p-3">
+            {carImageUrl
+              ? <img src={carImageUrl} alt={`Vue de ${car.name}`} onError={() => setCarImageIndex(i => i + 1)} className="max-h-[270px] w-full object-contain"/>
+              : <div className="py-12 text-center text-sm text-zinc-600"><CarFront className="mx-auto mb-2 h-12 w-12"/><p>Image du véhicule non disponible</p></div>}
+          </div>
+          <div className="flex min-w-0 flex-col justify-center gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-400">NitroNation · véhicule sélectionné</p>
+              <h3 className="mt-2 text-2xl font-bold leading-tight text-white">{car.name}</h3>
+              <p className="mt-2 text-sm text-zinc-400">{categoryLabel} <span className="px-1 text-zinc-600">/</span> Classe {car.class_code || '—'}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Transmission</p><p className="mt-1 font-mono text-2xl font-bold text-zinc-100">{car.gears_count}<span className="ml-1 text-xs font-medium text-zinc-500">rapports</span></p></div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Rupteur</p><p className="mt-1 font-mono text-xl font-bold text-orange-300">{car.max_ecu_rpm ? Number(car.max_ecu_rpm).toLocaleString('fr-FR') : '—'}<span className="ml-1 text-xs font-medium text-zinc-500">tr/min</span></p></div>
+              <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Plage moteur optimale</p><p className="mt-1 font-mono text-lg font-semibold text-emerald-300">{car.optimal_min_rpm && car.optimal_max_rpm ? `${Number(car.optimal_min_rpm).toLocaleString('fr-FR')} – ${Number(car.optimal_max_rpm).toLocaleString('fr-FR')} tr/min` : 'Non renseignée'}</p></div>
+              <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Temps de coupure</p><p className="mt-1 font-mono text-lg font-semibold text-sky-300">{car.shift_time_ms != null ? `${car.shift_time_ms} ms` : 'Non renseigné'}</p></div>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-zinc-800 bg-zinc-950/40 px-5 py-4">
+          <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-orange-400"><Pencil className="h-4 w-4"/> Modifier la fiche</button>
+        </div>
+      </section>
+    </div>;
+  }
+
   return <div className="w-full space-y-5">
     <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6 space-y-5">
       <div>
-        <h2 className="text-lg font-semibold">Fiche voiture</h2>
-        <p className="mt-1 text-sm text-zinc-500">Les informations indispensables au calculateur de démultiplication.</p>
+        <h2 className="text-lg font-semibold">${car ? 'Modifier le véhicule' : 'Nouvelle voiture'}</h2>
+        <p className="mt-1 text-sm text-zinc-500">Renseigne les caractéristiques nécessaires à la simulation du mile.</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.85fr)] gap-6">
@@ -215,7 +265,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
 
       <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-4">
         <button type="button" onClick={saveCar} disabled={saving} className="flex-1 min-w-48 bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-zinc-950 font-semibold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2">
-          <Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer la fiche'}
+          <Save className="w-4 h-4"/> {saving ? 'Enregistrement…' : 'Enregistrer les modifications'}
         </button>
         {car && <button type="button" onClick={deleteCar} className="px-4 border border-zinc-700 hover:border-red-500 rounded-lg text-sm" title="Supprimer la voiture">
           <Trash2 className="w-4 h-4"/>
