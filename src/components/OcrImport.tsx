@@ -20,11 +20,12 @@ function rowsOf(input:string):string[][] {
 const cleanLabel = (s:string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 function parsePerformance(text:string):Partial<OcrMetrics> {
   const rows=rowsOf(text), out:Partial<OcrMetrics>={};
+  // Format tabulaire classique : une ligne par mesure, résultat dans la 2e colonne.
   for(const row of rows) {
     const label=cleanLabel(row[0]??'');
-    // La première colonne après le libellé est « VOTRE RESULTAT ».
     const valueCell=row.slice(1).find(cell=>/\d/.test(cell) && !/^--/.test(cell.trim()));
-    const value=num(valueCell??''); if(value===undefined) continue;
+    const value=num(valueCell??'');
+    if(value===undefined) continue;
     if(label.includes('temps final')) out.finalTime=value;
     else if(label.includes('0-100')||label.includes('0–100')) out.zeroTo100=value;
     else if(label.includes('0-160')||label.includes('0–160')) out.zeroTo160=value;
@@ -32,6 +33,33 @@ function parsePerformance(text:string):Partial<OcrMetrics> {
     else if(label.includes('60 ft')||label.includes('60 f1')) out.sixtyFt=value;
     else if(label.includes('1/4')||label.includes('14mil')) out.quarterMile=value;
     else if(label.includes('1/2')) out.halfMile=value;
+  }
+  if(out.finalTime!==undefined && out.vmax!==undefined) return out;
+
+  // Format « Copier en tant que texte » : d'abord tous les libellés,
+  // puis l'en-tête VOTRE RESULTAT, puis les valeurs de cette colonne.
+  const normalized=text.replace(/\\r/g,'').replace(/\\\\r?\\\\n/g,'\\n').replace(/\\\\t/g,'\\t');
+  const lines=normalized.split(/\\n/).map(line=>line.trim()).filter(Boolean);
+  const headerIndex=lines.findIndex(line=>cleanLabel(line).includes('votre resultat'));
+  if(headerIndex<0) return out;
+  let resultColumn=lines.slice(headerIndex+1);
+  const referenceStart=resultColumn.findIndex(line=>/^--\\s*\\/\\s*--$/.test(line));
+  if(referenceStart>=0) resultColumn=resultColumn.slice(0,referenceStart);
+  const numbers=resultColumn.map(line=> {
+    const match=line.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:s|km\s*\/\s*h)?\s*$/i);
+    return match ? Number(match[1].replace(',','.')) : undefined;
+  }).filter((value):value is number=>value!==undefined).slice(0,8);
+
+  if(numbers.length>=7) {
+    // Le temps de réaction peut être vide : dans ce cas, seules 7 valeurs sont copiées.
+    const offset=numbers.length>=8 ? 0 : -1;
+    out.finalTime=numbers[0];
+    out.zeroTo100=numbers[2+offset];
+    out.zeroTo160=numbers[3+offset];
+    out.vmax=numbers[4+offset];
+    out.sixtyFt=numbers[5+offset];
+    out.quarterMile=numbers[6+offset];
+    out.halfMile=numbers[7+offset];
   }
   return out;
 }
