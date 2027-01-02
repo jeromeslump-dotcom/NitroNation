@@ -165,6 +165,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Transmission</p><p className="mt-1 font-mono text-2xl font-bold text-zinc-100">{car.gears_count}<span className="ml-1 text-xs font-medium text-zinc-500">rapports</span></p></div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Rupteur</p><p className="mt-1 font-mono text-xl font-bold text-orange-300">{car.max_ecu_rpm ? Number(car.max_ecu_rpm).toLocaleString('fr-FR') : '—'}<span className="ml-1 text-xs font-medium text-zinc-500">tr/min</span></p></div>
               <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Plage moteur optimale</p><p className="mt-1 font-mono text-lg font-semibold text-emerald-300">{car.optimal_min_rpm && car.optimal_max_rpm ? `${Number(car.optimal_min_rpm).toLocaleString('fr-FR')} – ${Number(car.optimal_max_rpm).toLocaleString('fr-FR')} tr/min` : 'Non renseignée'}</p></div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Masse</p><p className="mt-1 font-mono text-lg font-semibold text-zinc-100">{car.mass_kg != null ? `${Number(car.mass_kg).toLocaleString('fr-FR')} kg` : 'Non renseignée'}</p></div>
               <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Temps de coupure</p><p className="mt-1 font-mono text-lg font-semibold text-sky-300">{car.shift_time_ms != null ? `${car.shift_time_ms} ms` : 'Non renseigné'}</p></div>
             </div>
           </div>
@@ -179,7 +180,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
   return <div className="w-full space-y-5">
     <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6 space-y-5">
       <div>
-        <h2 className="text-lg font-semibold">${car ? 'Modifier le véhicule' : 'Nouvelle voiture'}</h2>
+        <h2 className="text-lg font-semibold">{car ? 'Modifier le véhicule' : 'Nouvelle voiture'}</h2>
         <p className="mt-1 text-sm text-zinc-500">Renseigne les caractéristiques nécessaires à la simulation du mile.</p>
       </div>
 
@@ -230,6 +231,15 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
             </label>
           </div>
           <p className="text-xs text-zinc-500">Vitesse mesurée en 1ʳᵉ avec RB = 5.000 et RF = 5.000, jusqu’au régime du rupteur indiqué.</p>
+        </div>
+
+        <div className="border-t border-zinc-800 pt-4 space-y-3">
+          <h3 className="font-medium">Données physiques</h3>
+          <label className="block text-sm text-zinc-300">
+            Masse du véhicule (kg)
+            <input type="number" min="1" step="1" value={form.mass_kg ?? ''} onChange={e => set('mass_kg', num(e.target.value))} placeholder="Ex. 1450" className={input}/>
+          </label>
+          <p className="text-xs text-zinc-500">Masse indiquée dans le jeu. Cette donnée servira aux estimations d’accélération.</p>
         </div>
 
         <div className="border-t border-zinc-800 pt-4 space-y-3">
