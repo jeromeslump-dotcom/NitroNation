@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Car, Run } from '../lib/supabase';
-import { Activity, AlertTriangle, Gauge, RotateCcw, Trophy } from 'lucide-react';
+import { Activity, AlertTriangle, Gauge, Trophy } from 'lucide-react';
 
 interface Props { car: Car | null; runs: Run[] }
 type Point = { distance: number; speed: number; time: number };
@@ -173,7 +173,6 @@ export default function TestSimulation({car,runs}:Props) {
     if(!rf.trim()) return null;
     return simulate(car,n(rf),ratios,launchRpm);
   },[car,rf,ratios,launchRpm,bestCandidate]);
-  const setRatio=(index:number,value:string)=>setRatios(prev=>prev.map((v,i)=>i===index?(value===''?0:n(value)):v));
   const runOptimization=async()=>{
     if(!car || missing.length>0) return;
     setSearching(true); setProgress(0); setSearchMessage('Préparation des combinaisons…'); setBestCandidate(null); setRanking([]);
@@ -206,9 +205,13 @@ export default function TestSimulation({car,runs}:Props) {
   if(!(n(car.final_drive)>=1&&n(car.final_drive)<=5)) missing.push('rapport final de référence (RF entre 1 et 5)');
   const sourceRatios=(car.ratios??[]).slice(0,car.gears_count).map(v=>n(v));
   if(sourceRatios.length!==car.gears_count||sourceRatios.some((v,i)=>!(v>=0.4&&v<=5)||(i>0&&v>=sourceRatios[i-1]))) missing.push('boîte de référence valide (rapports RB décroissants)');
-  if((car.torque_curve??[]).length<2) missing.push('courbe de couple');
-  if((car.power_curve??[]).length<2) missing.push('courbe de puissance');
-  if(!bestRun) missing.push('run réel de référence');
+  const requiredRpms:number[]=[];
+  for(let rpm=2000;rpm<=n(car.max_ecu_rpm);rpm+=1000) requiredRpms.push(rpm);
+  if(requiredRpms[requiredRpms.length-1]!==n(car.max_ecu_rpm)) requiredRpms.push(n(car.max_ecu_rpm));
+  const missingTorque=requiredRpms.filter(rpm=>!(car.torque_curve??[]).some(p=>n(p.rpm)===rpm&&n(p.nm)>0));
+  const missingPower=requiredRpms.filter(rpm=>!(car.power_curve??[]).some(p=>n(p.rpm)===rpm&&n(p.kw)>0));
+  if(missingTorque.length) missing.push('courbe de couple incomplète : '+missingTorque.join(', ')+' tr/min');
+  if(missingPower.length) missing.push('courbe de puissance incomplète : '+missingPower.join(', ')+' tr/min');
   const simError=simulation?.error;
   const shiftDistance=(d:number)=>fmt(d,0);
   return <div className="space-y-5">
