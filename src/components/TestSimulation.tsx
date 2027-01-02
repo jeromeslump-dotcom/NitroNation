@@ -124,31 +124,81 @@ function SpeedChart({ reference, simulation }: { reference: Point[]; simulation:
   </div>;
 }
 
-function makeCandidates(baseRf:number, baseRatios:number[], count:number): Array<{rf:number;ratios:number[]}> {
-  const gears=baseRatios.length, out:Array<{rf:number;ratios:number[]}>=[];
-  const minGap=gears>=7?0.82:gears>=5?0.74:0.62;
-  const maxGap=gears>=7?0.94:gears>=5?0.90:0.87;
-  const add=(rf:number, ratios:number[])=>{
-    const clean=ratios.map(v=>Math.max(0.4,Math.min(5,Math.round(v*1000)/1000)));
-    if(clean.some((v,i)=>i>0&&v>=clean[i-1])) return;
-    if(rf<1||rf>5) return;
-    out.push({rf:Math.round(rf*1000)/1000,ratios:clean});
+type TotalCandidate = { rf: number; ratios: number[]; totals: number[] };
+
+function fromTotals(totals: number[], preferredRf: number): TotalCandidate | null {
+  if (totals.some((v, i) => !(v > 0) || (i > 0 && v >= totals[i - 1]))) return null;
+  // Un RF commun doit permettre de ramener chaque DT dans la plage RB 0,4 à 5.
+  const minRf = Math.max(1, ...totals.map(dt => dt / 5));
+  const maxRf = Math.min(5, ...totals.map(dt => dt / 0.4));
+  if (minRf > maxRf) return null;
+  const rf = Math.max(minRf, Math.min(maxRf, preferredRf));
+  const ratios = totals.map(dt => Math.round((dt / rf) * 1000) / 1000);
+  if (ratios.some((v, i) => v < 0.4 || v > 5 || (i > 0 && v >= ratios[i - 1]))) return null;
+  return { rf: Math.round(rf * 1000) / 1000, ratios, totals: [...totals] };
+}
+
+/**
+ * Recherche déterministe par coordonnées dans l'espace des démultiplications totales.
+ * On optimise un rapport à la fois, mais chaque essai est évalué sur le mile complet :
+ * les états (vitesse, distance, temps et régime) des passages précédents sont donc
+ * propagés naturellement dans la simulation des rapports suivants.
+ */
+function exploreTotals(
+  car: Car,
+  baseRf: number,
+  baseRatios: number[],
+  launchRpm: number,
+  onProgress: (done: number, total: number) => void,
+): Candidate[] {
+  const baseTotals = baseRatios.map(rb => rb * baseRf);
+  const initial = fromTotals(baseTotals, baseRf);
+  if (!initial) return [];
+  let current = initial;
+  const evaluated = new Map<string, Candidate>();
+  let done = 0;
+  const rounds = [
+    { span: 0.30, steps: 12 },
+    { span: 0.16, steps: 10 },
+    { span: 0.08, steps: 8 },
+    { span: 0.035, steps: 6 },
+    { span: 0.015, steps: 4 },
+  ];
+  const total = rounds.reduce((sum, round) => sum + baseRatios.length * (round.steps + 1), 0);
+
+  const evaluate = (totals: number[]) => {
+    const candidate = fromTotals(totals, baseRf);
+    if (!candidate) return null;
+    const key = totals.map(v => v.toFixed(4)).join("|");
+    const cached = evaluated.get(key);
+    if (cached) return cached;
+    const result = simulate(car, candidate.rf, candidate.ratios, launchRpm, false);
+    done++;
+    if (!result.error && Number.isFinite(result.time)) {
+      const item: Candidate = { rf: candidate.rf, ratios: candidate.ratios, simulation: result };
+      evaluated.set(key, item);
+      return item;
+    }
+    return null;
   };
-  add(baseRf,baseRatios);
-  for(let k=0;k<Math.floor(count*0.65);k++) {
-    const scale=0.82+Math.random()*0.36;
-    const rf=baseRf*(0.78+Math.random()*0.44);
-    const ratios=baseRatios.map((v,i)=>v*(i===0?scale:scale*(0.88+Math.random()*0.24)));
-    for(let i=1;i<ratios.length;i++) if(ratios[i]>=ratios[i-1]) ratios[i]=ratios[i-1]*(minGap+Math.random()*(maxGap-minGap));
-    add(rf,ratios);
+
+  const seed = evaluate(current.totals);
+  if (!seed) return [];
+  for (const round of rounds) {
+    for (let gear = 0; gear < current.totals.length; gear++) {
+      let best = evaluate(current.totals);
+      for (let step = 0; step <= round.steps; step++) {
+        const factor = 1 - round.span + (2 * round.span * step) / round.steps;
+        const trialTotals = [...current.totals];
+        trialTotals[gear] = current.totals[gear] * factor;
+        const trial = evaluate(trialTotals);
+        if (trial && (!best || trial.simulation.time < best.simulation.time)) best = trial;
+      }
+      if (best) current = { rf: best.rf, ratios: best.ratios, totals: best.ratios.map(v => v * best!.rf) };
+      onProgress(done, total);
+    }
   }
-  while(out.length<count) {
-    const first=1.8+Math.random()*2.7;
-    const ratios=[first];
-    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(minGap+Math.random()*(maxGap-minGap)));
-    add(1+Math.random()*4,ratios);
-  }
-  return out;
+  return [...evaluated.values()].sort((a, b) => a.simulation.time - b.simulation.time).slice(0, 5);
 }
 
 export default function TestSimulation({car,runs}:Props) {
@@ -181,25 +231,19 @@ export default function TestSimulation({car,runs}:Props) {
   },[car,rf,ratios,launchRpm,bestCandidate]);
   const runOptimization=async()=>{
     if(!car || missing.length>0) return;
-    setSearching(true); setProgress(0); setSearchMessage('Préparation des combinaisons…'); setBestCandidate(null); setRanking([]);
+    setSearching(true); setProgress(0); setSearchMessage('Exploration des démultiplications totales…'); setBestCandidate(null); setRanking([]);
     const baseRf=n(car.final_drive,3);
     const baseRatios=(car.ratios??[]).slice(0,car.gears_count).map(v=>n(v));
-    const candidates=makeCandidates(baseRf,baseRatios,1200);
-    const results:Candidate[]=[];
-    for(let start=0;start<candidates.length;start+=12) {
-      const batch=candidates.slice(start,start+12);
-      for(const candidate of batch) {
-        const result=simulate(car,candidate.rf,candidate.ratios,launchRpm,false);
-        if(!result.error && Number.isFinite(result.time)) results.push({...candidate,simulation:result});
-      }
-      setProgress(Math.min(100,Math.round((start+batch.length)/candidates.length*100)));
-      setSearchMessage(`${start+batch.length} / ${candidates.length} combinaisons simulées`);
-      await new Promise(resolve=>setTimeout(resolve,0));
-    }
-    results.sort((a,b)=>a.simulation.time-b.simulation.time);
-    const top=results.slice(0,5).map(item=>({...item,simulation:simulate(car,item.rf,item.ratios,launchRpm,true)}));
+    // L'exploration tourne dans l'espace DT = RF × RB, puis convertit chaque
+    // transmission retenue en un RF commun et des RB compatibles avec le jeu.
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const top = exploreTotals(car, baseRf, baseRatios, launchRpm, (done,total)=>{
+      setProgress(Math.min(100,Math.round(done/total*100)));
+      setSearchMessage(`${done} essais de démultiplications évalués · affinage rapport par rapport`);
+    }).map(item=>({...item,simulation:simulate(car,item.rf,item.ratios,launchRpm,true)}));
     setRanking(top); setBestCandidate(top[0]??null);
-    setSearchMessage(top.length?`${results.length} simulations valides · meilleure combinaison retenue`:'Aucune combinaison n’a permis d’atteindre le mile.');
+    setSearchMessage(top.length?`${top.length} meilleures transmissions retenues après exploration déterministe des DT`:'Aucune transmission réalisable n’a permis d’atteindre le mile.');
+    setProgress(100);
     setSearching(false);
   };
   if(!car) return <section className={panel}><h2 className="text-lg font-semibold">Test — simulation comparative</h2><p className="mt-2 text-sm text-zinc-400">Sélectionne une voiture pour préparer une simulation.</p></section>;
@@ -234,12 +278,12 @@ export default function TestSimulation({car,runs}:Props) {
 
     <section className={panel+' space-y-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h3 className="font-semibold">Recherche automatique du meilleur réglage</h3><p className="text-xs text-zinc-500">Le Test explore indépendamment les combinaisons RF/RB et conserve celles qui donnent le meilleur temps simulé. La boîte enregistrée n’est jamais modifiée.</p></div>
+        <div><h3 className="font-semibold">Recherche automatique du meilleur réglage</h3><p className="text-xs text-zinc-500">Le Test explore les démultiplications totales rapport par rapport, puis vérifie qu’un RF commun et des RB autorisés permettent de les réaliser. La boîte enregistrée n’est jamais modifiée.</p></div>
         <button type="button" onClick={runOptimization} disabled={searching||missing.length>0} className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-40"><Activity className="h-4 w-4"/>{searching?'Recherche en cours…':'Calculer les meilleures boîtes'}</button>
       </div>
       {searching&&<div className="space-y-2"><div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-sky-400 transition-all" style={{width:progress+'%'}}/></div><p className="text-xs text-zinc-400">{searchMessage}</p></div>}
       {!searching&&searchMessage&&<p className="text-xs text-zinc-300">{searchMessage}</p>}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">Régime de lancement utilisé : <b className="text-zinc-200">{fmt(launchRpm,0)} tr/min</b> · {car.gears_count} rapports · 1 200 combinaisons explorées à chaque recherche.</div>
+      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">Régime de lancement utilisé : <b className="text-zinc-200">{fmt(launchRpm,0)} tr/min</b> · {car.gears_count} rapports · exploration déterministe en 5 niveaux d’affinage.</div>
       {bestCandidate&&<div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
         <p className="font-semibold text-emerald-300">Meilleure combinaison trouvée</p>
         <p className="text-xs text-zinc-400">La démultiplication totale de chaque rapport correspond à RF × RB. C’est cette valeur qui permet de comparer directement les deux transmissions.</p>
@@ -265,6 +309,6 @@ export default function TestSimulation({car,runs}:Props) {
       </div>
       {simulation&&!simError&&<div className="grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Temps estimé au mile</p><p className="mt-1 font-mono text-xl font-bold text-sky-300">{fmt(simulation.time,3)} s</p></div><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Vitesse à l’arrivée</p><p className="mt-1 font-mono text-xl font-bold">{fmt(simulation.speed*3.6,1)} km/h</p></div><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Régime à l’arrivée</p><p className="mt-1 font-mono text-xl font-bold">{fmt(simulation.arrivalRpm,0)} tr/min</p></div></div>}
     </section>
-    <p className="px-1 text-[11px] leading-relaxed text-zinc-500">Recherche expérimentale : 1 200 combinaisons RF/RB sont explorées à chaque lancement. La simulation intègre les courbes couple/puissance, la masse, le diamètre des roues, les rapports, le RF, le rendement de transmission (90 %) et la traînée (Cx 0,30 · surface 2,00 m²). Les positions du run réel sont estimées à partir des temps et vitesses de passage, car le jeu ne fournit pas la distance à chaque changement de rapport. Le modèle ne simule pas encore précisément l’adhérence, le cabrage, le patinage ni les variations de coupure pendant le passage.</p>
+    <p className="px-1 text-[11px] leading-relaxed text-zinc-500">Recherche expérimentale : exploration déterministe des démultiplications totales (DT = RF × RB), rapport par rapport, avec affinage progressif. Chaque essai simule la transmission complète et propage vitesse, distance, temps et régime entre les changements de rapports. Les meilleures DT sont ensuite converties en un RF commun et des RB vérifiant les limites du jeu. La simulation intègre les courbes couple/puissance, la masse, le diamètre des roues, les rapports, le RF, le rendement de transmission (90 %) et la traînée (Cx 0,30 · surface 2,00 m²). Les positions du run réel sont estimées à partir des temps et vitesses de passage, car le jeu ne fournit pas la distance à chaque changement de rapport. Le modèle ne simule pas encore précisément l’adhérence, le cabrage, le patinage ni les variations de coupure pendant le passage.</p>
   </div>;
 }
