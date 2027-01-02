@@ -43,6 +43,11 @@ export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Pro
 
   useEffect(() => setForm(car ?? emptyCar()), [car?.id]);
   const set = (key: keyof Car, value: any) => setForm(f => ({ ...f, [key]: value }));
+  // La vitesse de référence est mesurée en 1re avec RB 5.000 et RF 5.000.
+  // Le diamètre est donc une caractéristique fixe de la voiture, indépendante du RF utilisé ensuite.
+  const calculatedWheelDiameterIn = form.reference_speed_1st_kmh && form.max_ecu_rpm
+    ? (form.reference_speed_1st_kmh * 1000 * 5 * 5) / (form.max_ecu_rpm * 60 * Math.PI * 0.0254)
+    : null;
   const curveImageBase = form.name.trim()
     ? `/courbes-moteur/${encodeURI(curveImageFilename(form.name, form.class_code ?? 'D', form.category ?? 'series'))}`
     : null;
@@ -101,7 +106,7 @@ export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Pro
       torque_curve: form.torque_curve ?? [],
       max_ecu_rpm: form.max_ecu_rpm ?? null,
       shift_time_ms: form.shift_time_ms,
-      wheel_diameter_in: form.wheel_diameter_in,
+      wheel_diameter_in: calculatedWheelDiameterIn,
       mass_kg: form.mass_kg ?? null,
       grip_rating: form.grip_rating ?? null,
       engine_curves_image_path: form.engine_curves_image_path ?? null,
@@ -234,11 +239,17 @@ export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Pro
 
         <div className="border-t border-zinc-800 pt-4 space-y-3">
           <h3 className="font-medium">Données physiques</h3>
-          <label className="block text-sm text-zinc-300">
-            Masse du véhicule (kg)
-            <input type="number" min="1" step="1" value={form.mass_kg ?? ''} onChange={e => set('mass_kg', num(e.target.value))} placeholder="Ex. 1450" className={input}/>
-          </label>
-          <p className="text-xs text-zinc-500">Masse indiquée dans le jeu. Cette donnée servira aux estimations d’accélération.</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-sm text-zinc-300">
+              Masse du véhicule (kg)
+              <input type="number" min="1" step="1" value={form.mass_kg ?? ''} onChange={e => set('mass_kg', num(e.target.value))} placeholder="Ex. 1450" className={input}/>
+            </label>
+            <label className="block text-sm text-zinc-300">
+              Diamètre des roues (pouces)
+              <input type="text" readOnly value={calculatedWheelDiameterIn != null && Number.isFinite(calculatedWheelDiameterIn) ? calculatedWheelDiameterIn.toFixed(2) : ''} placeholder="Calculé automatiquement" className={`${input} cursor-not-allowed text-sky-300`}/>
+            </label>
+          </div>
+          <p className="text-xs text-zinc-500">Le diamètre est calculé une fois à partir de la vitesse de référence en 1ʳᵉ au rupteur et du régime du rupteur, avec RB = 5.000 et RF = 5.000. Il ne varie pas lorsque tu modifies le RF pour tes réglages.</p>
         </div>
 
         <div className="border-t border-zinc-800 pt-4 space-y-3">
