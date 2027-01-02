@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase, type Car, type CarCategory } from '../lib/supabase';
 import { Trash2, Save, CircleAlert, CarFront, Pencil } from 'lucide-react';
 
-interface Props { car: Car | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
+interface Props { car: Car | null; bestMileTime: number | null; onSaved: (car: Car) => void; onDeleted: (id: string) => Promise<void> }
 const input = "w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500";
 const emptyCar = (): Car => ({
   id: 'draft-' + Date.now(),
@@ -35,7 +35,7 @@ const curveImageFilename = (name: string, classCode: string, category: CarCatego
 };
 const imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
 
-export default function CarConfig({ car, onSaved, onDeleted }: Props) {
+export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Props) {
   const [form, setForm] = useState<Car>(car ?? emptyCar());
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -165,8 +165,7 @@ export default function CarConfig({ car, onSaved, onDeleted }: Props) {
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Transmission</p><p className="mt-1 font-mono text-2xl font-bold text-zinc-100">{car.gears_count}<span className="ml-1 text-xs font-medium text-zinc-500">rapports</span></p></div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Rupteur</p><p className="mt-1 font-mono text-xl font-bold text-orange-300">{car.max_ecu_rpm ? Number(car.max_ecu_rpm).toLocaleString('fr-FR') : '—'}<span className="ml-1 text-xs font-medium text-zinc-500">tr/min</span></p></div>
               <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Plage moteur optimale</p><p className="mt-1 font-mono text-lg font-semibold text-emerald-300">{car.optimal_min_rpm && car.optimal_max_rpm ? `${Number(car.optimal_min_rpm).toLocaleString('fr-FR')} – ${Number(car.optimal_max_rpm).toLocaleString('fr-FR')} tr/min` : 'Non renseignée'}</p></div>
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Masse</p><p className="mt-1 font-mono text-lg font-semibold text-zinc-100">{car.mass_kg != null ? `${Number(car.mass_kg).toLocaleString('fr-FR')} kg` : 'Non renseignée'}</p></div>
-              <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Temps de coupure</p><p className="mt-1 font-mono text-lg font-semibold text-sky-300">{car.shift_time_ms != null ? `${car.shift_time_ms} ms` : 'Non renseigné'}</p></div>
+              <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3"><p className="text-[11px] uppercase tracking-wide text-zinc-500">Meilleur temps au mile</p><p className="mt-1 font-mono text-lg font-semibold text-sky-300">{bestMileTime != null ? `${bestMileTime.toFixed(3)} s` : 'Aucun run enregistré'}</p></div>
             </div>
           </div>
         </div>
