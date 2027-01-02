@@ -81,6 +81,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   // le dernier RB peut être corrigé pour viser la Vmax, sans toucher aux rapports intermédiaires.
   const gears=ratios.map(round3);
   const engineeringNotes:string[]=[];
+  let calibrationRun:Run=latest;
   if(targetRf<1 || targetRf>5){
     const desiredLast=oldRf*ratios[count-1]*measuredVmax/(rf*targetVmax);
     const lower=Math.max(0.4,0.001);
@@ -102,6 +103,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   if(lastGearTrials.length>=2){
     const fastestLastGear=[...lastGearTrials].sort((a,b)=>a.time-b.time)[0];
     if(gears[count-1]<fastestLastGear.last-0.002){
+      calibrationRun=fastestLastGear.run;
       engineeringNotes.push(`Garde-fou mile : RB de dernière vitesse limité à ${fastestLastGear.last.toFixed(3)} (configuration testée en ${fastestLastGear.time.toFixed(3)} s). Un dernier rapport plus long avait donné un résultat moins bon ; la Vmax cible théorique n'autorise pas à ignorer ce résultat réel.`);
       gears[count-1]=round3(fastestLastGear.last);
     }
@@ -120,11 +122,18 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   }else if(latest.launch_feedback==='good'){
     engineeringNotes.push('Départ jugé bon : 1re conservée.');
   }
-  const referenceLastDt=oldRf*ratios[count-1];
-  const referenceSpeed=measuredVmax*referenceLastDt/25;
+  // Si le garde-fou retient une boîte déjà testée, calibrer la Vmax et
+  // le régime d'arrivée sur CE run réel plutôt que sur le run plus lent récent.
+  const calibrationSnapshot=snapshotOf(calibrationRun)!;
+  const calibrationRf=num(calibrationSnapshot.final_drive);
+  const calibrationLastRatio=num((calibrationSnapshot.ratios??[])[count-1]);
+  const calibrationVmax=num(calibrationRun.vmax_kmh);
+  const referenceLastDt=calibrationRf*calibrationLastRatio;
+  const referenceSpeed=calibrationVmax*referenceLastDt/25;
   const proposedLastDt=rf*gears[count-1];
-  const predictedVmax=measuredVmax*referenceLastDt/proposedLastDt;
-  const predictedArrivalRpm=arrivalRpm?arrivalRpm*proposedLastDt/referenceLastDt:null;
+  const predictedVmax=calibrationVmax*referenceLastDt/proposedLastDt;
+  const calibrationArrivalRpm=valid(num(calibrationRun.arrival_rpm))?num(calibrationRun.arrival_rpm):arrivalRpm;
+  const predictedArrivalRpm=calibrationArrivalRpm?calibrationArrivalRpm*proposedLastDt/referenceLastDt:null;
   const rows:GearAnalysisRow[]=gears.map((rb,i)=>{
     const dt=rb*rf,previousDt=i===0?null:gears[i-1]*rf;
     return {gear:i+1,rb,rf,dt,rpmAfter:i===0||previousDt===null?null:round3(max*dt/previousDt),vmax:referenceSpeed*25/dt};
@@ -216,6 +225,7 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     rpmConflict
       ? `Conflit détecté : le RF demandé par la Vmax ou par le régime sort des contraintes admissibles. Le RF proposé (${rf.toFixed(3).replace('.',',')}) respecte les limites du jeu (1 à 5) et, lorsque possible, la plage de régime ; la Vmax cible ne pourra donc pas être garantie.`
       : 'Les deux objectifs sont compatibles : le RF proposé respecte la cible Vmax estimée et la plage de régime à l’arrivée.',
+    `Calibration de la proposition : ${calibrationRun.label||'run de référence'} (${calibrationVmax.toFixed(1).replace('.',',')} km/h).`,
     `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
     targetRf<1 || targetRf>5 ? `Le RF ayant atteint une limite légale, le dernier RB est ajusté à ${gears[count-1].toFixed(3).replace('.',',')} pour rapprocher la Vmax de la cible. Les rapports intermédiaires restent inchangés ; la capacité du moteur à tirer ce rapport plus long doit être vérifiée sur un nouveau run.` : 'Les rapports RB sont conservés : le RF suffit à satisfaire la cible estimée.',
     `Diagnostic essais : ${diagnosis.title}. ${diagnosis.detail}`,
