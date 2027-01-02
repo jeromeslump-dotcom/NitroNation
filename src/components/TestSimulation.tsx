@@ -145,7 +145,7 @@ function makeCandidates(baseRf:number, baseRatios:number[], count:number): Array
   while(out.length<count) {
     const first=1.8+Math.random()*2.7;
     const ratios=[first];
-    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(minGap+Math.random()*(maxGap-minGap));
+    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(minGap+Math.random()*(maxGap-minGap)));
     add(1+Math.random()*4,ratios);
   }
   return out;
