@@ -9,7 +9,7 @@ export type CarOptimization = {
   rpmConstraintFinalDrive:number|null; arrivalRpm:number|null; predictedArrivalRpm:number|null;
   predictedVmax:number; rpmConflict:boolean;
   gears:number[]; rows:GearAnalysisRow[];
-  launchRpm:number|null; launchFeedback:'spin'|'good'|'wheelie'|null;
+  launchRpm:number|null; launchFeedback:'spin'|'good'|'wheelie'|'weak'|null;
   shifts:ShiftRecommendation[]; referenceTime:number; referenceRun:string;
   measuredVmax:number; targetVmax:number; comparison:RunComparison|null; diagnosis:TransmissionDiagnosis; notes:string[];
 };
@@ -77,14 +77,48 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   const rf=round3(Math.min(5,Math.max(1,proposedRf)));
   if(ratios.some(v=>v<0.4||v>5))throw new Error('Un rapport RB enregistré sort des limites du jeu (0,4 à 5).');
 
-  // Le RF est ajusté en premier. S'il atteint une limite légale, on peut
-  // corriger le dernier RB pour atteindre la Vmax cible, sans bouleverser les rapports intermédiaires.
+  // Le RF est ajusté en premier. Si le RF atteint une limite légale,
+  // le dernier RB peut être corrigé pour viser la Vmax, sans toucher aux rapports intermédiaires.
   const gears=ratios.map(round3);
+  const engineeringNotes:string[]=[];
   if(targetRf<1 || targetRf>5){
     const desiredLast=oldRf*ratios[count-1]*measuredVmax/(rf*targetVmax);
     const lower=Math.max(0.4,0.001);
     const upper=Math.max(lower,gears[count-2]-0.001);
     gears[count-1]=round3(Math.min(upper,Math.max(lower,desiredLast)));
+  }
+
+  // Garde-fou fondé sur les essais : ne pas extrapoler un dernier rapport
+  // encore plus long qu'une configuration déjà testée plus rapide, à boîte
+  // identique par ailleurs et RF identique. Le temps au mile prime sur la Vmax théorique.
+  const lastGearTrials=ordered.map(run=>{
+    const s=snapshotOf(run);
+    const rs=(s?.ratios??[]).slice(0,count).map(num);
+    return {run,rf:num(s?.final_drive),ratios:rs,last:rs[count-1],time:num(run.final_time_s),vmax:num(run.vmax_kmh)};
+  }).filter(x=>
+    x.ratios.length===count&&x.ratios.slice(0,-1).every((v,i)=>Math.abs(v-ratios[i])<0.002)&&
+    Math.abs(x.rf-oldRf)<0.002&&valid(x.last)&&valid(x.time)&&valid(x.vmax)
+  );
+  if(lastGearTrials.length>=2){
+    const fastestLastGear=[...lastGearTrials].sort((a,b)=>a.time-b.time)[0];
+    if(gears[count-1]<fastestLastGear.last-0.002){
+      engineeringNotes.push(`Garde-fou mile : RB de dernière vitesse limité à ${fastestLastGear.last.toFixed(3)} (configuration testée en ${fastestLastGear.time.toFixed(3)} s). Un dernier rapport plus long avait donné un résultat moins bon ; la Vmax cible théorique n'autorise pas à ignorer ce résultat réel.`);
+      gears[count-1]=round3(fastestLastGear.last);
+    }
+  }
+
+  // Le retour de départ ajuste réellement la 1re, sans prétendre régler le régime
+  // de lancement qui reste aléatoire. Correction volontairement légère (2 %).
+  if((latest.launch_feedback==='spin'||latest.launch_feedback==='wheelie')&&count>1){
+    const before=gears[0];
+    gears[0]=round3(Math.max(gears[1]+0.001,Math.max(0.4,before*0.98)));
+    if(gears[0]<before) engineeringNotes.push(`Départ ${latest.launch_feedback==='spin'?'avec patinage':'avec cabrage'} : 1re légèrement allongée de ${before.toFixed(3)} à ${gears[0].toFixed(3)} pour rendre le départ plus progressif. Régime de lancement non modifié.`);
+  }else if(latest.launch_feedback==='weak'&&count>1){
+    const before=gears[0];
+    gears[0]=round3(Math.min(5,Math.max(gears[1]+0.001,before*1.02)));
+    if(gears[0]>before) engineeringNotes.push(`Manque d'accélération au départ : 1re légèrement raccourcie de ${before.toFixed(3)} à ${gears[0].toFixed(3)}. Régime de lancement non modifié.`);
+  }else if(latest.launch_feedback==='good'){
+    engineeringNotes.push('Départ jugé bon : 1re conservée.');
   }
   const referenceLastDt=oldRf*ratios[count-1];
   const referenceSpeed=measuredVmax*referenceLastDt/25;
@@ -145,6 +179,26 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
   }else if(comparable.length===1){
     diagnosis={...diagnosis,detail:'Un seul essai exploitable avec le même étagement. Un deuxième essai avec un RF différent permettra de mesurer la tendance ; le comportement au départ sera pris en compte sans exclure le run.',evidence:[`Accélération moyenne après le dernier passage : ${endAcceleration===null?'indisponible':endAcceleration.toFixed(2)+' m/s²'}.`]};
   }
+
+  // Analyse séparée du dernier rapport : elle détecte les essais où seul le RB
+  // final a changé, même si le RF n'a pas changé. Les départs restent inclus et affichés.
+  if(lastGearTrials.length>=2){
+    const orderedLast=[...lastGearTrials].sort((a,b)=>a.last-b.last);
+    const longer=orderedLast[0], shorter=orderedLast[orderedLast.length-1];
+    if(longer.time>shorter.time+0.03 && longer.vmax<shorter.vmax-0.5){
+      diagnosis={
+        level:'weak',
+        title:'Dernier rapport trop long : les essais le confirment',
+        detail:`À RF et rapports précédents identiques, le dernier rapport plus long (RB ${longer.last.toFixed(3)}) a été plus lent et a donné une Vmax inférieure au rapport plus court (RB ${shorter.last.toFixed(3)}). L'ingénieur bloque donc tout nouvel allongement au-delà de la meilleure configuration mesurée. Les écarts de lancement sont conservés comme facteur de prudence.`,
+        evidence:[
+          `RB final ${shorter.last.toFixed(3)} : ${shorter.time.toFixed(3)} s et ${shorter.vmax.toFixed(1)} km/h.`,
+          `RB final ${longer.last.toFixed(3)} : ${longer.time.toFixed(3)} s et ${longer.vmax.toFixed(1)} km/h.`,
+          `Départs : ${shorter.run.launch_feedback??'non renseigné'} à ${valid(num(shorter.run.launch_rpm))?Math.round(num(shorter.run.launch_rpm))+' tr/min':'régime inconnu'} ; ${longer.run.launch_feedback??'non renseigné'} à ${valid(num(longer.run.launch_rpm))?Math.round(num(longer.run.launch_rpm))+' tr/min':'régime inconnu'}.`
+        ],
+        endAcceleration,comparableRuns:lastGearTrials.length
+      };
+    }
+  }
   const prior=olderDifferentBox.length?[...olderDifferentBox].sort((a,b)=>num(a.final_time_s)-num(b.final_time_s))[0]??null:null;
   const comparison=prior?{
     reference:prior,test:latest,
@@ -165,7 +219,8 @@ export function optimizeCarSetup(car:Car,runs:Run[],targetVmax:number):CarOptimi
     `Régime d’arrivée estimé après correction : ${predictedArrivalRpm?Math.round(predictedArrivalRpm).toLocaleString('fr-FR')+' tr/min':'non calculable'}.`,
     targetRf<1 || targetRf>5 ? `Le RF ayant atteint une limite légale, le dernier RB est ajusté à ${gears[count-1].toFixed(3).replace('.',',')} pour rapprocher la Vmax de la cible. Les rapports intermédiaires restent inchangés ; la capacité du moteur à tirer ce rapport plus long doit être vérifiée sur un nouveau run.` : 'Les rapports RB sont conservés : le RF suffit à satisfaire la cible estimée.',
     `Diagnostic essais : ${diagnosis.title}. ${diagnosis.detail}`,
-    'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible et la distance du mile peuvent empêcher de l’atteindre.'
+    ...engineeringNotes,
+    'La Vmax reste une estimation proportionnelle calibrée sur le run réel ; la puissance disponible et la distance du mile peuvent empêcher de l’atteindre. Le temps au mile mesuré et les configurations déjà testées priment sur une Vmax théorique.'
   ];
   return {
     finalDrive:rf,referenceFinalDrive:oldRf,targetFinalDrive:targetRf,
