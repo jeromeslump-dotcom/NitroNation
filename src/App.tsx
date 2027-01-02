@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase, type Car, type Run } from './lib/supabase';
 import CarConfig from './components/CarConfig';
 import RunAnalyzer from './components/RunAnalyzer';
@@ -14,13 +14,36 @@ export default function App() {
   const [cars,setCars]=useState<Car[]>([]); const [selectedCarId,setSelectedCarId]=useState<string|null>(()=>localStorage.getItem('nitronation-selected-car-id')); const [runs,setRuns]=useState<Run[]>([]);
   const [tab,setTab]=useState<Tab>('config'); const [loading,setLoading]=useState(true); const [session,setSession]=useState<any>(null);
   const [carSearch,setCarSearch]=useState(''); const [classFilter,setClassFilter]=useState('all'); const [carPickerOpen,setCarPickerOpen]=useState(false);
-  const [targetVmax,setTargetVmax]=useState('');
+  const [targetVmax,setTargetVmax]=useState(''); const lastClickRefresh=useRef(0); const clickRefreshBusy=useRef(false);
   const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [authMode,setAuthMode]=useState<'login'|'signup'>('login'); const [authMessage,setAuthMessage]=useState('');
   const selectedCar=cars.find(c=>c.id===selectedCarId)??null;
   useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));return()=>subscription.unsubscribe();},[]);
   async function loadCars(){const {data,error}=await supabase.from('cars').select('*').order('created_at');if(error)throw error;if(data){setCars(data as Car[]);setSelectedCarId(current=>current&&data.some((row:any)=>row.id===current)?current:((data[0] as Car | undefined)?.id??null));} }
   async function loadRuns(){const {data,error}=await supabase.from('runs').select('*').order('created_at');if(error)throw error;if(data)setRuns(data as Run[]);}
-  useEffect(()=>{if(session){setLoading(true);Promise.all([loadCars(),loadRuns()]).finally(()=>setLoading(false));}},[session]);
+  useEffect(()=>{if(session?.user?.id){setLoading(true);Promise.all([loadCars(),loadRuns()]).finally(()=>setLoading(false));}},[session?.user?.id]);
+  // Actualise les données en arrière-plan à la suite d'un clic, sans réinitialiser
+  // la voiture sélectionnée ni le formulaire en cours de saisie.
+  useEffect(()=>{
+    if(!session?.user?.id) return;
+    const refreshOnClick=async()=>{
+      const now=Date.now();
+      if(clickRefreshBusy.current || now-lastClickRefresh.current<3000) return;
+      lastClickRefresh.current=now;
+      clickRefreshBusy.current=true;
+      try {
+        const [carsResult,runsResult]=await Promise.all([
+          supabase.from('cars').select('*').order('created_at'),
+          supabase.from('runs').select('*').order('created_at')
+        ]);
+        if(!carsResult.error && carsResult.data) setCars(carsResult.data as Car[]);
+        if(!runsResult.error && runsResult.data) setRuns(runsResult.data as Run[]);
+      } finally {
+        clickRefreshBusy.current=false;
+      }
+    };
+    document.addEventListener('click',refreshOnClick);
+    return()=>document.removeEventListener('click',refreshOnClick);
+  },[session?.user?.id]);
   useEffect(()=>{if(selectedCarId)localStorage.setItem('nitronation-selected-car-id',selectedCarId);else localStorage.removeItem('nitronation-selected-car-id');},[selectedCarId]);
   useEffect(()=>{setTargetVmax(selectedCarId ? (localStorage.getItem(`nitronation-target-vmax-${selectedCarId}`) ?? '') : '');},[selectedCarId]);
   function handleTargetVmaxChange(value:string){setTargetVmax(value);if(selectedCarId){if(value.trim())localStorage.setItem(`nitronation-target-vmax-${selectedCarId}`,value);else localStorage.removeItem(`nitronation-target-vmax-${selectedCarId}`);}}
