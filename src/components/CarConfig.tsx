@@ -271,8 +271,8 @@ export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Pro
       <div className="min-w-0 border-t xl:border-t-0 xl:border-l border-zinc-800 pt-5 xl:pt-0 xl:pl-6 space-y-3">
         <div className="border-t border-zinc-800 pt-4 space-y-3">
           <div>
-            <h3 className="font-medium">Capture des courbes moteur <span className="text-xs font-normal text-zinc-500">· facultative</span></h3>
-            <p className="mt-1 text-xs text-zinc-500">Une seule image contenant les courbes de couple (Nm) et de puissance (kW).</p>
+            <h3 className="font-medium">Courbes moteur</h3>
+            <p className="mt-1 text-xs text-zinc-500">Renseigne le couple et la puissance tous les 1 000 tr/min, à partir de 2 000 tr/min jusqu’au rupteur.</p>
           </div>
           {curveImageUrl
             ? <img src={curveImageUrl} alt={`Courbes moteur de ${form.name}`} onError={() => setImageExtensionIndex(i => i + 1)} className="mx-auto block w-full max-w-[600px] h-[450px] rounded-lg border border-zinc-800 bg-zinc-950 object-contain"/>
@@ -280,6 +280,50 @@ export default function CarConfig({ car, bestMileTime, onSaved, onDeleted }: Pro
                 Aucune capture associée à cette voiture pour le moment.
               </div>}
           <p className="text-xs text-zinc-600">Image à placer dans <code className="text-zinc-400">public/courbes-moteur/</code> avec le nom <code className="text-zinc-400">{curveImageFilename(form.name || 'Nom de la voiture', form.class_code ?? 'D', form.category ?? 'series')}.jpg</code>. Les espaces et les accents sont acceptés ; les formats JPG, JPEG, PNG et WEBP sont reconnus.</p>
+          {(() => {
+            const limiter = Number(form.max_ecu_rpm) || 0;
+            const rpms = limiter >= 2000
+              ? [...Array.from({ length: Math.floor((limiter - 2000) / 1000) + 1 }, (_, i) => 2000 + i * 1000), ...(limiter % 1000 !== 0 ? [limiter] : [])]
+              : [];
+            const torqueValues = new Map((form.torque_curve ?? []).map(point => [Number(point.rpm), point.nm]));
+            const powerValues = new Map((form.power_curve ?? []).map(point => [Number(point.rpm), point.kw]));
+            const updateCurveValue = (rpm: number, kind: 'torque' | 'power', raw: string) => {
+              const value = raw.trim() === '' ? null : Number(raw);
+              if (value !== null && !Number.isFinite(value)) return;
+              if (kind === 'torque') {
+                const next = (form.torque_curve ?? []).filter(point => point.rpm !== rpm);
+                if (value !== null) next.push({ rpm, nm: value });
+                set('torque_curve', next.sort((a, b) => a.rpm - b.rpm));
+              } else {
+                const next = (form.power_curve ?? []).filter(point => point.rpm !== rpm);
+                if (value !== null) next.push({ rpm, kw: value });
+                set('power_curve', next.sort((a, b) => a.rpm - b.rpm));
+              }
+            };
+            return <div className="mt-4 space-y-2">
+              <div className="overflow-x-auto rounded-lg border border-zinc-800">
+                <table className="w-full min-w-[420px] text-sm">
+                  <tbody>
+                    <tr className="bg-zinc-950">
+                      <th className="sticky left-0 bg-zinc-950 px-3 py-3 text-left font-semibold text-zinc-400">Régime</th>
+                      {rpms.map(rpm => <th key={rpm} className="px-3 py-3 text-center font-mono text-zinc-300">{rpm.toLocaleString('fr-FR')}</th>)}
+                    </tr>
+                    <tr className="border-t border-zinc-800">
+                      <th className="sticky left-0 bg-zinc-900 px-3 py-3 text-left font-semibold text-orange-400">Nm</th>
+                      {rpms.map(rpm => <td key={rpm} className="px-2 py-2"><input aria-label={`Couple à ${rpm} tr/min (Nm)`} type="number" min="0" step="1" value={torqueValues.get(rpm) ?? ''} onChange={e => updateCurveValue(rpm, 'torque', e.target.value)} className="w-24 rounded-md border border-orange-500/30 bg-zinc-950 px-2 py-2 text-center font-mono text-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-500" placeholder="Nm"/></td>)}
+                    </tr>
+                    <tr className="border-t border-zinc-800">
+                      <th className="sticky left-0 bg-zinc-900 px-3 py-3 text-left font-semibold text-emerald-400">kW</th>
+                      {rpms.map(rpm => <td key={rpm} className="px-2 py-2"><input aria-label={`Puissance à ${rpm} tr/min (kW)`} type="number" min="0" step="1" value={powerValues.get(rpm) ?? ''} onChange={e => updateCurveValue(rpm, 'power', e.target.value)} className="w-24 rounded-md border border-emerald-500/30 bg-zinc-950 px-2 py-2 text-center font-mono text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="kW"/></td>)}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              {rpms.length === 0
+                ? <p className="text-xs text-amber-400">Renseigne d’abord le régime du rupteur (au moins 2 000 tr/min) pour générer le tableau.</p>
+                : <p className="text-xs text-zinc-500">La dernière colonne correspond exactement au rupteur si celui-ci n’est pas un multiple de 1 000. Les valeurs saisies sont enregistrées avec la voiture.</p>}
+            </div>;
+          })()}
         </div>
       </div>
       </div>
