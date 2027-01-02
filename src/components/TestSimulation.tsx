@@ -6,6 +6,7 @@ interface Props { car: Car | null; runs: Run[] }
 type Point = { distance: number; speed: number; time: number };
 type SimShift = { gear: number; distance: number; time: number; speed: number; rpmBefore: number; rpmAfter: number };
 type Simulation = { points: Point[]; shifts: SimShift[]; time: number; speed: number; arrivalRpm: number; error?: string };
+type Candidate = { rf: number; ratios: number[]; simulation: Simulation };
 const MILE = 1609.344;
 const panel = 'rounded-xl border border-zinc-800 bg-zinc-900 p-5';
 const fmt = (n: number | null | undefined, digits = 2) => n == null || !Number.isFinite(n) ? '—' : n.toFixed(digits).replace('.', ',');
@@ -25,7 +26,7 @@ function interpolate(points: { rpm: number; value: number }[], rpm: number, fall
   return fallback;
 }
 
-function simulate(car: Car, rf: number, ratios: number[], launchRpm: number): Simulation {
+function simulate(car: Car, rf: number, ratios: number[], launchRpm: number, capturePoints = true): Simulation {
   const mass=n(car.mass_kg), diameter=n(car.wheel_diameter_in)*0.0254, limiter=n(car.max_ecu_rpm);
   const cut=Math.max(0,n(car.shift_time_ms))/1000;
   if (!(mass>0 && diameter>0 && limiter>0 && rf>0 && ratios.length>=2 && ratios.every(v=>v>0))) {
@@ -39,7 +40,7 @@ function simulate(car: Car, rf: number, ratios: number[], launchRpm: number): Si
   const radius=diameter/2, circumference=Math.PI*diameter, eta=0.90, rho=1.225, cx=0.30, frontalArea=2.00;
   const dt=0.02;
   let distance=0, speed=0, time=0, gear=0, lastSaved=0;
-  const points:Point[]=[{distance:0,speed:0,time:0}], shifts:SimShift[]=[];
+  const points:Point[]=capturePoints?[{distance:0,speed:0,time:0}]:[], shifts:SimShift[]=[];
   const maxSteps=12000;
   for(let step=0;step<maxSteps && distance<MILE;step++) {
     const rpmFromSpeed=speed/circumference*60*ratios[gear]*rf;
@@ -48,7 +49,7 @@ function simulate(car: Car, rf: number, ratios: number[], launchRpm: number): Si
       const rpmAfter=limiter*ratios[gear+1]/ratios[gear];
       shifts.push({gear:gear+1,distance,time,speed,rpmBefore:limiter,rpmAfter});
       time+=cut;
-      points.push({distance,speed,time});
+      if(capturePoints) points.push({distance,speed,time});
       gear++;
       continue;
     }
@@ -66,15 +67,17 @@ function simulate(car: Car, rf: number, ratios: number[], launchRpm: number): Si
     time+=dt;
     distance=nextDistance;
     speed=nextSpeed;
-    if(time-lastSaved>=0.10 || distance>=MILE) {
+    if(capturePoints && (time-lastSaved>=0.10 || distance>=MILE)) {
       points.push({distance:Math.min(distance,MILE),speed,time});
       lastSaved=time;
     }
     if(speed<0.05 && time>5) return {points,shifts,time,speed,arrivalRpm:0,error:'La simulation ne parvient pas à accélérer. Vérifie les rapports et les courbes moteur.'};
   }
   if(distance<MILE) return {points,shifts,time,speed,arrivalRpm:0,error:'Le mile n’est pas atteint avec ces réglages (limite de simulation dépassée).'};
-  const last=points[points.length-1];
-  if(last.distance<MILE) points.push({distance:MILE,speed,time});
+  if(capturePoints) {
+    const last=points[points.length-1];
+    if(last && last.distance<MILE) points.push({distance:MILE,speed,time});
+  }
   const arrivalRpm=speed/circumference*60*ratios[gear]*rf;
   return {points,shifts,time,speed,arrivalRpm};
 }
@@ -121,21 +124,77 @@ function SpeedChart({ reference, simulation }: { reference: Point[]; simulation:
   </div>;
 }
 
+function makeCandidates(baseRf:number, baseRatios:number[], count:number): Array<{rf:number;ratios:number[]}> {
+  const gears=baseRatios.length, out:Array<{rf:number;ratios:number[]}>=[];
+  const add=(rf:number, ratios:number[])=>{
+    const clean=ratios.map(v=>Math.max(0.4,Math.min(5,Math.round(v*1000)/1000)));
+    if(clean.some((v,i)=>i>0&&v>=clean[i-1])) return;
+    if(rf<1||rf>5) return;
+    out.push({rf:Math.round(rf*1000)/1000,ratios:clean});
+  };
+  add(baseRf,baseRatios);
+  for(let k=0;k<Math.floor(count*0.65);k++) {
+    const scale=0.82+Math.random()*0.36;
+    const rf=baseRf*(0.78+Math.random()*0.44);
+    const ratios=baseRatios.map((v,i)=>v*(i===0?scale:scale*(0.88+Math.random()*0.24)));
+    for(let i=1;i<ratios.length;i++) if(ratios[i]>=ratios[i-1]) ratios[i]=ratios[i-1]*(0.62+Math.random()*0.25);
+    add(rf,ratios);
+  }
+  while(out.length<count) {
+    const first=1.8+Math.random()*2.7;
+    const ratios=[first];
+    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(0.60+Math.random()*0.29));
+    add(1+Math.random()*4,ratios);
+  }
+  return out;
+}
+
 export default function TestSimulation({car,runs}:Props) {
   const bestRun=useMemo(()=>car?runs.filter(r=>r.car_id===car.id&&n(r.final_time_s)>0&&n(r.vmax_kmh)>0).sort((a,b)=>n(a.final_time_s)-n(b.final_time_s))[0]??null:null,[car,runs]);
   const [rf,setRf]=useState('');
   const [ratios,setRatios]=useState<number[]>([]);
+  const [bestCandidate,setBestCandidate]=useState<Candidate|null>(null);
+  const [ranking,setRanking]=useState<Candidate[]>([]);
+  const [searching,setSearching]=useState(false);
+  const [progress,setProgress]=useState(0);
+  const [searchMessage,setSearchMessage]=useState('');
   useEffect(()=>{
     setRf(car?.final_drive!=null?String(car.final_drive):'');
     setRatios(car?(car.ratios??[]).slice(0,car.gears_count).map(v=>n(v)):[]);
+    setBestCandidate(null); setRanking([]); setProgress(0); setSearchMessage('');
   },[car?.id]);
   const reference=useMemo(()=>bestRun?measuredReference(bestRun):[],[bestRun]);
   const launchRpm=n(bestRun?.launch_rpm, n(car?.optimal_min_rpm,2000));
   const simulation=useMemo(()=>{
-    if(!car || !rf.trim()) return null;
+    if(!car) return null;
+    if(bestCandidate) return simulate(car,bestCandidate.rf,bestCandidate.ratios,launchRpm);
+    if(!rf.trim()) return null;
     return simulate(car,n(rf),ratios,launchRpm);
-  },[car,rf,ratios,launchRpm]);
+  },[car,rf,ratios,launchRpm,bestCandidate]);
   const setRatio=(index:number,value:string)=>setRatios(prev=>prev.map((v,i)=>i===index?(value===''?0:n(value)):v));
+  const runOptimization=async()=>{
+    if(!car || missing.length>0) return;
+    setSearching(true); setProgress(0); setSearchMessage('Préparation des combinaisons…'); setBestCandidate(null); setRanking([]);
+    const baseRf=n(car.final_drive,3);
+    const baseRatios=(car.ratios??[]).slice(0,car.gears_count).map(v=>n(v));
+    const candidates=makeCandidates(baseRf,baseRatios,1200);
+    const results:Candidate[]=[];
+    for(let start=0;start<candidates.length;start+=12) {
+      const batch=candidates.slice(start,start+12);
+      for(const candidate of batch) {
+        const result=simulate(car,candidate.rf,candidate.ratios,launchRpm,false);
+        if(!result.error && Number.isFinite(result.time)) results.push({...candidate,simulation:result});
+      }
+      setProgress(Math.min(100,Math.round((start+batch.length)/candidates.length*100)));
+      setSearchMessage(`${start+batch.length} / ${candidates.length} combinaisons simulées`);
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    results.sort((a,b)=>a.simulation.time-b.simulation.time);
+    const top=results.slice(0,5).map(item=>({...item,simulation:simulate(car,item.rf,item.ratios,launchRpm,true)}));
+    setRanking(top); setBestCandidate(top[0]??null);
+    setSearchMessage(top.length?`${results.length} simulations valides · meilleure combinaison retenue`:'Aucune combinaison n’a permis d’atteindre le mile.');
+    setSearching(false);
+  };
   if(!car) return <section className={panel}><h2 className="text-lg font-semibold">Test — simulation comparative</h2><p className="mt-2 text-sm text-zinc-400">Sélectionne une voiture pour préparer une simulation.</p></section>;
   const missing:string[]=[];
   if(!(n(car.mass_kg)>0)) missing.push('masse');
@@ -152,34 +211,40 @@ export default function TestSimulation({car,runs}:Props) {
       {missing.length>0&&<div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200"><p className="font-semibold">Données nécessaires manquantes</p><p className="mt-1">{missing.join(' · ')}</p></div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-300"><Trophy className="h-4 w-4"/> Meilleur temps réel</div><p className="mt-2 font-mono text-3xl font-bold text-white">{bestRun?fmt(n(bestRun.final_time_s),3)+' s':'—'}</p><p className="mt-1 text-xs text-zinc-400">{bestRun?.label||'Aucun run'} · {bestRun?fmt(n(bestRun.vmax_kmh),1)+' km/h':'en attente'}</p></div>
-        <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-sky-300"><Gauge className="h-4 w-4"/> Nouveau réglage simulé</div><p className="mt-2 font-mono text-3xl font-bold text-white">{simulation&&!simError?fmt(simulation.time,3)+' s':'—'}</p><p className="mt-1 text-xs text-zinc-400">{simulation&&!simError?fmt(simulation.speed*3.6,1)+' km/h à l’arrivée':'Simulation indisponible'}</p></div>
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-4"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-sky-300"><Gauge className="h-4 w-4"/> Meilleure combinaison simulée</div><p className="mt-2 font-mono text-3xl font-bold text-white">{simulation&&!simError?fmt(simulation.time,3)+' s':'—'}</p><p className="mt-1 text-xs text-zinc-400">{simulation&&!simError?fmt(simulation.speed*3.6,1)+' km/h à l’arrivée':'Simulation indisponible'}</p></div>
       </div>
       {simulation&&!simError&&bestRun&&<div className={`rounded-lg border p-3 text-sm ${simulation.time<n(bestRun.final_time_s)?'border-emerald-500/30 bg-emerald-500/10 text-emerald-300':'border-amber-500/30 bg-amber-500/10 text-amber-200'}`}><b>{simulation.time<n(bestRun.final_time_s)?'Gain estimé':'Écart estimé'} :</b> {fmt(Math.abs(n(bestRun.final_time_s)-simulation.time),3)} s {simulation.time<n(bestRun.final_time_s)?'plus rapide':'plus lent'} que le meilleur run. Estimation théorique, à valider en jeu.</div>}
       {simError&&<div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"><AlertTriangle className="mr-2 inline h-4 w-4"/>{simError}</div>}
     </section>
 
     <section className={panel+' space-y-4'}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Nouveau réglage à simuler</h3><p className="text-xs text-zinc-500">Les valeurs sont modifiables ici sans changer la fiche voiture ni la boîte enregistrée.</p></div><button type="button" onClick={()=>{setRf(car.final_drive!=null?String(car.final_drive):'');setRatios((car.ratios??[]).slice(0,car.gears_count).map(v=>n(v)));}} className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:border-sky-500"><RotateCcw className="h-3.5 w-3.5"/> Réinitialiser</button></div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm text-zinc-300">Rapport final (RF)<input type="number" min="1" max="5" step="0.001" value={rf} onChange={e=>setRf(e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 font-mono text-sky-300"/></label>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">Régime de lancement utilisé : <b className="text-zinc-200">{fmt(launchRpm,0)} tr/min</b> (issu du meilleur run, sinon plage moteur).</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 className="font-semibold">Recherche automatique du meilleur réglage</h3><p className="text-xs text-zinc-500">Le Test explore indépendamment les combinaisons RF/RB et conserve celles qui donnent le meilleur temps simulé. La boîte enregistrée n’est jamais modifiée.</p></div>
+        <button type="button" onClick={runOptimization} disabled={searching||missing.length>0} className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-40"><Activity className="h-4 w-4"/>{searching?'Recherche en cours…':'Calculer les meilleures boîtes'}</button>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{ratios.map((ratio,i)=><label key={i} className="text-sm text-zinc-300">RB {i+1}{i===0?'ʳᵉ':'ᵉ'}<input type="number" min="0.4" max="5" step="0.001" value={ratio||''} onChange={e=>setRatio(i,e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 font-mono text-sky-300"/></label>)}</div>
+      {searching&&<div className="space-y-2"><div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-sky-400 transition-all" style={{width:progress+'%'}}/></div><p className="text-xs text-zinc-400">{searchMessage}</p></div>}
+      {!searching&&searchMessage&&<p className="text-xs text-zinc-300">{searchMessage}</p>}
+      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">Régime de lancement utilisé : <b className="text-zinc-200">{fmt(launchRpm,0)} tr/min</b> · {car.gears_count} rapports · 1 200 combinaisons explorées à chaque recherche.</div>
+      {bestCandidate&&<div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+        <p className="font-semibold text-emerald-300">Meilleure combinaison trouvée</p>
+        <div className="flex flex-wrap gap-3 text-xs"><span>RF <b className="font-mono text-white">{fmt(bestCandidate.rf,3)}</b></span>{bestCandidate.ratios.map((v,i)=><span key={i}>RB{i+1} <b className="font-mono text-white">{fmt(v,3)}</b></span>)}</div>
+      </div>}
+      {ranking.length>1&&<div className="overflow-x-auto"><table className="w-full min-w-[600px] text-xs"><thead><tr className="border-b border-zinc-800 text-left text-zinc-500"><th className="py-2">Rang</th><th>RF</th>{ratios.map((_,i)=><th key={i}>RB{i+1}</th>)}<th>Temps estimé</th></tr></thead><tbody>{ranking.map((item,i)=><tr key={i} className="border-b border-zinc-800/60"><td className="py-2">{i===0?'🥇':'#'+(i+1)}</td><td className="font-mono">{fmt(item.rf,3)}</td>{item.ratios.map((v,j)=><td key={j} className="font-mono">{fmt(v,3)}</td>)}<td className="font-mono text-sky-300">{fmt(item.simulation.time,3)} s</td></tr>)}</tbody></table></div>}
     </section>
 
     <section className={panel+' space-y-3'}>
-      <div><h3 className="font-semibold">Comparaison sur 1 mile</h3><p className="text-xs text-zinc-500">Vitesse en fonction de la distance. Orange : meilleur run réel · bleu : nouveau réglage simulé.</p></div>
-      {reference.length&&simulation&&!simError?<><SpeedChart reference={reference} simulation={simulation.points}/><div className="flex flex-wrap gap-4 text-xs"><span className="flex items-center gap-2 text-amber-300"><i className="h-1 w-6 rounded bg-amber-400"/> Meilleur temps réel</span><span className="flex items-center gap-2 text-sky-300"><i className="h-1 w-6 rounded bg-sky-400"/> Nouveau réglage simulé</span></div></>:<p className="rounded-lg border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-500">Le graphique apparaîtra lorsque le run de référence et les données de simulation seront disponibles.</p>}
+      <div><h3 className="font-semibold">Comparaison sur 1 mile</h3><p className="text-xs text-zinc-500">Vitesse en fonction de la distance. Orange : meilleur run réel · bleu : meilleure combinaison calculée.</p></div>
+      {reference.length&&simulation&&!simError?<><SpeedChart reference={reference} simulation={simulation.points}/><div className="flex flex-wrap gap-4 text-xs"><span className="flex items-center gap-2 text-amber-300"><i className="h-1 w-6 rounded bg-amber-400"/> Meilleur temps réel</span><span className="flex items-center gap-2 text-sky-300"><i className="h-1 w-6 rounded bg-sky-400"/> Meilleure combinaison simulée</span></div></>:<p className="rounded-lg border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-500">Le graphique apparaîtra lorsque le run de référence et les données de simulation seront disponibles.</p>}
     </section>
 
     <section className={panel+' space-y-3'}>
       <h3 className="font-semibold">Position des changements de rapport</h3>
       <div className="grid gap-4 lg:grid-cols-2">
         <div><p className="mb-2 text-sm font-semibold text-amber-300">Meilleur run réel</p>{bestRun?.shifts?.length?<div className="space-y-2">{bestRun.shifts.slice().sort((a,b)=>a.gear-b.gear).map(s=>{const p=reference.find(v=>Math.abs(v.time-s.time_s)<0.001);return <div key={s.gear} className="flex justify-between gap-2 rounded-lg bg-zinc-950/60 px-3 py-2 text-xs"><b>{s.gear}→{s.gear+1}</b><span>{fmt(p?.distance,0)} m estimés</span><span>{fmt(s.speed_kmh,1)} km/h</span><span>{fmt(s.rpm??null,0)} tr/min</span></div>;})}</div>:<p className="text-xs text-zinc-500">Aucun passage enregistré.</p>}</div>
-        <div><p className="mb-2 text-sm font-semibold text-sky-300">Nouveau réglage simulé</p>{simulation&&!simError&&simulation.shifts.length?<div className="space-y-2">{simulation.shifts.map(s=><div key={s.gear} className="flex flex-wrap justify-between gap-2 rounded-lg bg-zinc-950/60 px-3 py-2 text-xs"><b>{s.gear}→{s.gear+1}</b><span>{shiftDistance(s.distance)} m</span><span>{fmt(s.speed*3.6,1)} km/h</span><span>{fmt(s.rpmAfter,0)} tr/min après passage</span><span>{fmt(s.time,2)} s</span></div>)}</div>:<p className="text-xs text-zinc-500">Aucun passage simulé ou simulation indisponible.</p>}</div>
+        <div><p className="mb-2 text-sm font-semibold text-sky-300">Meilleure combinaison simulée</p>{simulation&&!simError&&simulation.shifts.length?<div className="space-y-2">{simulation.shifts.map(s=><div key={s.gear} className="flex flex-wrap justify-between gap-2 rounded-lg bg-zinc-950/60 px-3 py-2 text-xs"><b>{s.gear}→{s.gear+1}</b><span>{shiftDistance(s.distance)} m</span><span>{fmt(s.speed*3.6,1)} km/h</span><span>{fmt(s.rpmAfter,0)} tr/min après passage</span><span>{fmt(s.time,2)} s</span></div>)}</div>:<p className="text-xs text-zinc-500">Aucun passage simulé ou simulation indisponible.</p>}</div>
       </div>
       {simulation&&!simError&&<div className="grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Temps estimé au mile</p><p className="mt-1 font-mono text-xl font-bold text-sky-300">{fmt(simulation.time,3)} s</p></div><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Vitesse à l’arrivée</p><p className="mt-1 font-mono text-xl font-bold">{fmt(simulation.speed*3.6,1)} km/h</p></div><div className="rounded-lg bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">Régime à l’arrivée</p><p className="mt-1 font-mono text-xl font-bold">{fmt(simulation.arrivalRpm,0)} tr/min</p></div></div>}
     </section>
-    <p className="px-1 text-[11px] leading-relaxed text-zinc-500">Version expérimentale : la simulation intègre les courbes couple/puissance, la masse, le diamètre des roues, les rapports, le RF, le rendement de transmission (90 %) et la traînée (Cx 0,30 · surface 2,00 m²). Les positions du run réel sont estimées à partir des temps et vitesses de passage, car le jeu ne fournit pas la distance à chaque changement de rapport. Le modèle ne simule pas encore précisément l’adhérence, le cabrage, le patinage ni les variations de coupure pendant le passage.</p>
+    <p className="px-1 text-[11px] leading-relaxed text-zinc-500">Recherche expérimentale : 1 200 combinaisons RF/RB sont explorées à chaque lancement. La simulation intègre les courbes couple/puissance, la masse, le diamètre des roues, les rapports, le RF, le rendement de transmission (90 %) et la traînée (Cx 0,30 · surface 2,00 m²). Les positions du run réel sont estimées à partir des temps et vitesses de passage, car le jeu ne fournit pas la distance à chaque changement de rapport. Le modèle ne simule pas encore précisément l’adhérence, le cabrage, le patinage ni les variations de coupure pendant le passage.</p>
   </div>;
 }
