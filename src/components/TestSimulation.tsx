@@ -126,6 +126,8 @@ function SpeedChart({ reference, simulation }: { reference: Point[]; simulation:
 
 function makeCandidates(baseRf:number, baseRatios:number[], count:number): Array<{rf:number;ratios:number[]}> {
   const gears=baseRatios.length, out:Array<{rf:number;ratios:number[]}>=[];
+  const minGap=gears>=7?0.82:gears>=5?0.74:0.62;
+  const maxGap=gears>=7?0.94:gears>=5?0.90:0.87;
   const add=(rf:number, ratios:number[])=>{
     const clean=ratios.map(v=>Math.max(0.4,Math.min(5,Math.round(v*1000)/1000)));
     if(clean.some((v,i)=>i>0&&v>=clean[i-1])) return;
@@ -137,13 +139,13 @@ function makeCandidates(baseRf:number, baseRatios:number[], count:number): Array
     const scale=0.82+Math.random()*0.36;
     const rf=baseRf*(0.78+Math.random()*0.44);
     const ratios=baseRatios.map((v,i)=>v*(i===0?scale:scale*(0.88+Math.random()*0.24)));
-    for(let i=1;i<ratios.length;i++) if(ratios[i]>=ratios[i-1]) ratios[i]=ratios[i-1]*(0.62+Math.random()*0.25);
+    for(let i=1;i<ratios.length;i++) if(ratios[i]>=ratios[i-1]) ratios[i]=ratios[i-1]*(minGap+Math.random()*(maxGap-minGap));
     add(rf,ratios);
   }
   while(out.length<count) {
     const first=1.8+Math.random()*2.7;
     const ratios=[first];
-    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(0.60+Math.random()*0.29));
+    for(let i=1;i<gears;i++) ratios.push(ratios[i-1]*(minGap+Math.random()*(maxGap-minGap));
     add(1+Math.random()*4,ratios);
   }
   return out;
@@ -200,6 +202,10 @@ export default function TestSimulation({car,runs}:Props) {
   if(!(n(car.mass_kg)>0)) missing.push('masse');
   if(!(n(car.wheel_diameter_in)>0)) missing.push('diamètre des roues');
   if(!(n(car.max_ecu_rpm)>0)) missing.push('régime du rupteur');
+  if(!(Number.isInteger(n(car.gears_count))&&n(car.gears_count)>=2&&n(car.gears_count)<=9)) missing.push('nombre de rapports valide (2 à 9)');
+  if(!(n(car.final_drive)>=1&&n(car.final_drive)<=5)) missing.push('rapport final de référence (RF entre 1 et 5)');
+  const sourceRatios=(car.ratios??[]).slice(0,car.gears_count).map(v=>n(v));
+  if(sourceRatios.length!==car.gears_count||sourceRatios.some((v,i)=>!(v>=0.4&&v<=5)||(i>0&&v>=sourceRatios[i-1]))) missing.push('boîte de référence valide (rapports RB décroissants)');
   if((car.torque_curve??[]).length<2) missing.push('courbe de couple');
   if((car.power_curve??[]).length<2) missing.push('courbe de puissance');
   if(!bestRun) missing.push('run réel de référence');
