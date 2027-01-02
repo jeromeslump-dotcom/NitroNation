@@ -167,6 +167,12 @@ export default function TestSimulation({car,runs}:Props) {
   },[car?.id]);
   const reference=useMemo(()=>bestRun?measuredReference(bestRun):[],[bestRun]);
   const launchRpm=n(bestRun?.launch_rpm, n(car?.optimal_min_rpm,2000));
+  const bestRunSnapshot = (bestRun?.car_snapshot ?? bestRun ?? {}) as Partial<Car> & { final_drive?: number | null; ratios?: number[]; gears_count?: number };
+  const bestRunRf = n(bestRunSnapshot.final_drive, NaN);
+  const bestRunRatios = Array.isArray(bestRunSnapshot.ratios) ? bestRunSnapshot.ratios.slice(0, bestRunSnapshot.gears_count ?? car?.gears_count ?? 0).map(v=>n(v, NaN)) : [];
+  const bestRunTotals = bestRunRatios.map(v=>v * bestRunRf);
+  const proposalTotals = bestCandidate ? bestCandidate.ratios.map(v=>v * bestCandidate.rf) : [];
+  const hasBestRunTotals = bestRunRf > 0 && bestRunRatios.length > 0 && bestRunRatios.every(v=>Number.isFinite(v) && v > 0);
   const simulation=useMemo(()=>{
     if(!car) return null;
     if(bestCandidate) return simulate(car,bestCandidate.rf,bestCandidate.ratios,launchRpm);
@@ -234,9 +240,14 @@ export default function TestSimulation({car,runs}:Props) {
       {searching&&<div className="space-y-2"><div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-sky-400 transition-all" style={{width:progress+'%'}}/></div><p className="text-xs text-zinc-400">{searchMessage}</p></div>}
       {!searching&&searchMessage&&<p className="text-xs text-zinc-300">{searchMessage}</p>}
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">Régime de lancement utilisé : <b className="text-zinc-200">{fmt(launchRpm,0)} tr/min</b> · {car.gears_count} rapports · 1 200 combinaisons explorées à chaque recherche.</div>
-      {bestCandidate&&<div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+      {bestCandidate&&<div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
         <p className="font-semibold text-emerald-300">Meilleure combinaison trouvée</p>
-        <div className="flex flex-wrap gap-3 text-xs"><span>RF <b className="font-mono text-white">{fmt(bestCandidate.rf,3)}</b></span>{bestCandidate.ratios.map((v,i)=><span key={i}>RB{i+1} <b className="font-mono text-white">{fmt(v,3)}</b></span>)}</div>
+        <p className="text-xs text-zinc-400">La démultiplication totale de chaque rapport correspond à RF × RB. C’est cette valeur qui permet de comparer directement les deux transmissions.</p>
+        <div className="overflow-x-auto"><table className="w-full min-w-[420px] text-xs">
+          <thead><tr className="border-b border-zinc-800 text-left text-zinc-500"><th className="py-2">Rapport</th><th>Best run · démultiplication totale</th><th>Proposition · démultiplication totale</th><th>Écart</th></tr></thead>
+          <tbody>{bestCandidate.ratios.map((_,i)=>{const actual=bestRunTotals[i];const proposed=proposalTotals[i];const delta=Number.isFinite(actual)?proposed-actual:NaN;return <tr key={i} className="border-b border-zinc-800/60"><td className="py-2 font-semibold">{i+1}{i===0?'ʳᵉ':'ᵉ'}</td><td className="font-mono text-amber-300">{hasBestRunTotals&&Number.isFinite(actual)?fmt(actual,3):'—'}</td><td className="font-mono text-sky-300">{fmt(proposed,3)}</td><td className="font-mono">{Number.isFinite(delta)?(delta>0?'+':'')+fmt(delta,3):'—'}</td></tr>;})}</tbody>
+        </table></div>
+        {!hasBestRunTotals&&<p className="text-xs text-amber-300">Les rapports du best run ne sont pas présents dans son instantané historique : seule la proposition peut être affichée.</p>}
       </div>}
       {ranking.length>1&&<div className="overflow-x-auto"><table className="w-full min-w-[600px] text-xs"><thead><tr className="border-b border-zinc-800 text-left text-zinc-500"><th className="py-2">Rang</th><th>RF</th>{ratios.map((_,i)=><th key={i}>RB{i+1}</th>)}<th>Temps estimé</th></tr></thead><tbody>{ranking.map((item,i)=><tr key={i} className="border-b border-zinc-800/60"><td className="py-2">{i===0?'🥇':'#'+(i+1)}</td><td className="font-mono">{fmt(item.rf,3)}</td>{item.ratios.map((v,j)=><td key={j} className="font-mono">{fmt(v,3)}</td>)}<td className="font-mono text-sky-300">{fmt(item.simulation.time,3)} s</td></tr>)}</tbody></table></div>}
     </section>
